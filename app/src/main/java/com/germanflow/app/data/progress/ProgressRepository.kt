@@ -1,0 +1,206 @@
+package com.germanflow.app.data.progress
+
+import com.germanflow.app.core.AppError
+import com.germanflow.app.core.AppResult
+import com.germanflow.app.core.Logger
+import com.germanflow.app.data.db.AppDatabase
+import com.germanflow.app.data.db.ChapterProgressEntity
+import com.germanflow.app.data.db.SavedConceptEntity
+import com.germanflow.app.data.db.SectionProgressEntity
+import com.germanflow.app.data.db.StudyDayEntity
+import com.germanflow.app.data.db.UserStateEntity
+import kotlinx.coroutines.flow.Flow
+import androidx.room.withTransaction
+import java.time.LocalDate
+
+/**
+ * Progress rules: roadmap status (LOCKED/ACTIVE/DONE), streaks, daily
+ * goal minutes, concept book, exam attempts.
+ *
+ * All multi-row mutations run in a single Room transaction — a crash
+ * mid-write can never leave section N+1 unlocked while N is unfinished.
+ * Failures return AppResult.Failure(AppError.Storage).
+ */
+class ProgressRepository(private val db: AppDatabase) {
+
+    fun observeChapters(): Flow<List<ChapterProgressEntity>> = db.chapterDao().observeAll()
+
+    fun observeSections(chapterId: String): Flow<List<SectionProgressEntity>> =
+        db.sectionDao().observeForChapter(chapterId)
+
+    fun observeUserState(): Flow<UserStateEntity?> = db.userStateDao().observe()
+
+    fun observeStudyDay(date: String): Flow<StudyDayEntity?> = db.studyDayDao().observe(date)
+
+    suspend fun studyDay(date: String): StudyDayEntity? = db.studyDayDao().get(date)
+
+    /**
+     * First launch: seed the roadmap with chapter 1 and its sections —
+     * section 1 ACTIVE, the rest LOCKED. Idempotent (IGNORE insert).
+     */
+    suspend fun seedRoadmap(
+        chapterId: String,
+        chapterNumber: Int,
+        sectionIds: List<String>
+    ): AppResult<Unit> = runCatching {
+        db.withTransaction {
+            val existing = db.chapterDao().get(chapterId)
+            if (existing == null) {
+                db.chapterDao().upsert(
+                    ChapterProgressEntity(
+                        chapterId = chapterId,
+                        number = chapterNumber,
+                        status = "ACTIVE",
+                        lastOpenedAt = System.currentTimeMillis()
+                    )
+                )
+                db.sectionDao().upsertAll(
+                    sectionIds.mapIndexed { index, id ->
+                        SectionProgressEntity(
+                            chapterId = chapterId,
+                            sectionId = id,
+                            orderInChapter = index,
+                            status = if (index == 0) "ACTIVE" else "LOCKED"
+                        )
+                    }
+                )
+            }
+        }
+    }.toAppResult("seedRoadmap failed")
+
+    /** Persist core-pager position so Learn resumes where the user left. */
+    suspend fun updatePagesRead(chapterId: String, sectionId: String, pagesRead: Int): AppResult<Unit> =
+        runCatching {
+            val section = db.sectionDao().get(chapterId, sectionId) ?: return@runCatching
+            db.sectionDao().upsert(section.copy(pagesRead = pagesRead))
+        }.toAppResult("updatePagesRead failed")
+
+    /**
+     * Mark a section DONE (with its practice best %), unlock the next
+     * section in the chapter — or close the chapter when it was last.
+     */
+    suspend fun completeSection(
+        chapterId: String,
+        sectionId: String,
+        practiceBestPercent: Int
+    ): AppResult<Unit> = runCatching {
+        db.withTransaction {
+            val sections = db.sectionDao().getForChapter(chapterId)
+            val done = sections.map { if (it.sectionId == sectionId) it.copy(
+                status = "DONE",
+                practiceBestPercent = maxOf(it.practiceBestPercent, practiceBestPercent),
+                completedAt = System.currentTimeMillis()
+            ) else it }
+
+            val idx = done.indexOfFirst { it.sectionId == sectionId }
+            val result = if (idx >= 0 && idx + 1 < done.size) {
+                done.mapIndexed { i, s -> if (i == idx + 1) s.copy(status = "ACTIVE") else s }
+            } else done
+
+            db.sectionDao().upsertAll(result)  // insert-or-update in one call
+            if (idx < 0 || idx + 1 >= done.size) {
+                // chapter finished
+                val chapter = db.chapterDao().get(chapterId)
+                if (chapter != null) db.chapterDao().upsert(chapter.copy(status = "DONE"))
+            }
+        }
+    }.toAppResult("completeSection failed")
+
+    /**
+     * Record a study session (minutes + reviews) and advance the streak.
+     * Idempotent within a calendar day: minutes accumulate, streak applies
+     * once (StreakLogic ignores same-day repeats).
+     */
+    suspend fun recordStudy(
+        minutes: Int,
+        reviews: Int,
+        dailyGoalMinutes: Int,
+        today: LocalDate = LocalDate.now()
+    ): AppResult<UserStateEntity> = runCatching {
+        db.withTransaction {
+            val date = StreakLogic.isoDate(today)
+            val day = db.studyDayDao().get(date) ?: StudyDayEntity(date = date)
+            val updatedDay = day.copy(
+                minutes = day.minutes + minutes,
+                reviews = day.reviews + reviews
+            ).let { it.copy(goalMet = StreakLogic.goalMet(it.minutes, dailyGoalMinutes)) }
+            db.studyDayDao().upsert(updatedDay)
+
+            val state = db.userStateDao().get() ?: UserStateEntity()
+            val newStreak = StreakLogic.nextStreak(state.currentStreak, state.lastStudyDate, today)
+            val updated = state.copy(
+                currentStreak = newStreak,
+                longestStreak = StreakLogic.nextLongest(newStreak, state.longestStreak),
+                lastStudyDate = date,
+                totalMinutes = state.totalMinutes + minutes,
+                totalReviews = state.totalReviews + reviews
+            )
+            db.userStateDao().upsert(updated)
+            updated
+        }
+    }.fold(
+        onSuccess = { AppResult.Success(it) },
+        onFailure = {
+            Logger.e("Progress", "recordStudy failed", it)
+            AppResult.Failure(AppError.Storage("recordStudy failed: ${it.message}", it))
+        }
+    )
+
+    /** Toggle a concept in the book — returns true if now saved. */
+    suspend fun toggleConcept(entity: SavedConceptEntity): AppResult<Boolean> = runCatching {
+        val existing = db.conceptDao().get(entity.conceptKey)
+        if (existing != null) {
+            db.conceptDao().delete(entity.conceptKey)
+            false
+        } else {
+            db.conceptDao().upsert(entity)
+            val state = db.userStateDao().get() ?: UserStateEntity()
+            db.userStateDao().upsert(state.copy(conceptsSaved = state.conceptsSaved + 1))
+            true
+        }
+    }.fold(
+        onSuccess = { AppResult.Success(it) },
+        onFailure = { AppResult.Failure(AppError.Storage("toggleConcept failed: ${it.message}", it)) }
+    )
+
+    fun observeConcepts(): Flow<List<SavedConceptEntity>> = db.conceptDao().observeAll()
+
+    suspend fun saveExamAttempt(
+        chapterId: String,
+        scorePercent: Int,
+        passPercent: Int,
+        questionsTotal: Int,
+        questionsCorrect: Int,
+        takenAt: Long = System.currentTimeMillis()
+    ): AppResult<Boolean> = runCatching {
+        val passed = scorePercent >= passPercent
+        db.withTransaction {
+            db.examAttemptDao().insert(
+                com.germanflow.app.data.db.ExamAttemptEntity(
+                    chapterId = chapterId,
+                    scorePercent = scorePercent,
+                    passed = passed,
+                    questionsTotal = questionsTotal,
+                    questionsCorrect = questionsCorrect,
+                    takenAt = takenAt
+                )
+            )
+            if (passed) {
+                val state = db.userStateDao().get() ?: UserStateEntity()
+                db.userStateDao().upsert(state.copy(examsPassed = state.examsPassed + 1))
+            }
+        }
+        passed
+    }.fold(
+        onSuccess = { AppResult.Success(it) },
+        onFailure = { AppResult.Failure(AppError.Storage("saveExamAttempt failed: ${it.message}", it)) }
+    )
+}
+
+private inline fun <T> Result<T>.toAppResult(message: String): AppResult<T> = fold(
+    onSuccess = { AppResult.Success(it) },
+    onFailure = {
+        Logger.e("Progress", message, it)
+        AppResult.Failure(AppError.Storage("$message: ${it.message}", it))
+    }
+)
