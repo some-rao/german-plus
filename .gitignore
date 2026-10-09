@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local config (contains SDK path)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archived pre-rebuild DeutschFlow code (not part of the build)
+_legacy_deutschflow/
+
+# Keystore
+*.jks
+keystore.properties
