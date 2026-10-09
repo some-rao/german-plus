@@ -49,8 +49,8 @@ Card Group:   #F2F2F7 (Apple Grouped)    Card Group:   #1C1C1E (Apple Dark Surfa
 Card Elevated:#FFFFFF                    Card Elevated:#2C2C2E (Tertiary Dark)
 Hairline:     #000000 (Alpha 6%)         Hairline:     #FFFFFF (Alpha 10%)
 Text Primary: #000000                    Text Primary: #FFFFFF
-Text Secondary#3C3C43 (Alpha 60%)        Text Secondary#EBEBF5 (Alpha 60%)
-Text Tertiary:#3C3C43 (Alpha 30%)        Text Tertiary:#EBEBF5 (Alpha 30%)
+Text Secondary#5B6070 (opaque, ≥4.9:1)   Text Secondary#A7ACC2 (opaque, ≥6.0:1)
+Text Tertiary:#7C8195 (opaque, ≥3.2:1)   Text Tertiary:#858B9E (opaque, ≥4.0:1)
 ```
 
 ### 2.2 Semantic & Accent Tokens
@@ -60,14 +60,17 @@ Text Tertiary:#3C3C43 (Alpha 30%)        Text Tertiary:#EBEBF5 (Alpha 30%)
 | **Accent Primary (Emerald)** | `#007A5A` | `#30D158` | Success, focus, active roadmaps, streak flame |
 | **Accent Blue (System)** | `#007AFF` | `#0A84FF` | Primary actions, link taps, search focus |
 | **Accent Indigo (Linear)** | `#5856D6` | `#5E5CE6` | Deep grammar labs, conceptual badges |
-| **Accent Amber (Warmth)** | `#FF9500` | `#FF9F0A` | Streak warning, milestone achievements |
+| **Accent Amber (Warmth)** | `#B25207` | `#FF9F0A` | Streak warning, milestone achievements |
 | **Accent Coral / Destructive** | `#FF3B30` | `#FF453A` | Errors, deletions, reset alerts |
 | **Fill Tertiary** | `rgba(0,0,0, 0.05)` | `rgba(255,255,255, 0.08)` | Search bars, chip containers, tag pills |
 
 ### 2.3 Contrast & Accessibility Rules
 - **WCAG 2.1 AAA Compliance**: Primary text on background guarantees a contrast ratio $\ge 7:1$.
+- **Surface-Measured Secondary Text**: `Text Secondary` / `Text Tertiary` are **opaque, never alpha-blended**. Every screen paints the pearl/obsidian atmosphere (`pearlAtmosphere`) behind translucent glass cards, so an alpha gray composited to ≈ 1.9:1 (light) / ≈ 2.3:1 (dark) against those surfaces and the copy disappeared. Tokens are solid values measured against the *lightest* surface they can rest on: light `#5B6070` / `#7C8195`, dark `#A7ACC2` / `#858B9E`.
+- **Amber On Light Surfaces**: `#FF9500` measures 2.1:1 on a white card — invisible as a foreground. Light-mode Amber is therefore `#B25207` (≥ 4.5:1 on glass) and carries every amber *foreground* (streak number, due count, score, reminder icons); the vivid `#FF9F0A` family stays correct on dark surfaces and as a low-alpha fill in either theme.
 - **Dark Mode Strategy**: Pure pitch `#000000` is preserved for outer screens to maximize OLED power savings and contrast, while grouped cards utilize `#1C1C1E` (Apple System Gray 6 Dark).
-- **Glassmorphism Spec**: Floating bars use `Surface.copy(alpha = 0.82f)` with a frosted `0.5dp` top hairline border of `White.copy(alpha = 0.15f)`.
+- **Glassmorphism Spec**: Floating chrome (tab bar, sheets, controls) is *liquid glass* — the recorded page blurred behind a themed tint — not a flat overlay. Tint `#FAFAFA` (light) / `#1C1F28` (dark, a charcoal lifted off the pure-black canvas so the capsule separates from the page); the floating bar lands it at `alpha 0.66` (nested controls at `0.40`) so scrolling copy stops bleeding through the surface. Edge: `0.5dp` hairline that switches with the theme — `Black@0.08` on pearl, `White@0.12` on obsidian, since a white rim is invisible on a white page. Depth: one `12dp` drop shadow laid down *outside* the clip (the glass engine's own shadow is clipped to the shape and never escapes it).
+- **Chrome Follows The In-App Theme**: glass tint, hairline, content colour and system-bar icons are chosen from the `IOS` token set (the user's Appearance setting), never from `isSystemInDarkTheme()` — a forced-dark app under a light system must not render a light bar over a dark page.
 
 ---
 
@@ -105,7 +108,7 @@ An 8-point spatial rhythm is strictly enforced with 4-point micro-adjustments:
 │ 2xs  │  4dp  │ Icon-to-badge gaps, internal chip padding              │
 │ xs   │  8dp  │ Vertical stack within list items, pill horizontal gap  │
 │ sm   │ 12dp  │ Card content internal row spacing, search bar vertical │
-│ md   │ 16dp  │ Standard card inner padding, horizontal list item gap  │
+│ md   │ 16dp  │ Chips, nested list items (cards & rows pad at 20dp)   │
 │ lg   │ 20dp  │ **Screen outer gutters (Apple standard screen margin)**│
 │ xl   │ 24dp  │ Spacing between separate grouped card sections         │
 │ 2xl  │ 32dp  │ Header to content gap, bottom sheet top spacing       │
@@ -146,6 +149,7 @@ Label: White, 17sp SemiBold         Label: Accent, 17sp SemiBold
 - **Elevation**:
   - No drop shadow lines. Light mode uses soft multi-radius ambient tint (`elevation = 0.dp`, background `#FFFFFF` on `#F2F2F7` grouped canvas).
   - Dark mode uses layered surface luminances (`#1C1C1E` on `#000000`).
+- **Surface (translucent glass)**: the card has no fill colour of its own — base is translucent (`0.74` alpha light / `0.66` dark, easing to `0.46` / `0.44` at the bottom) so the page shows through and the card reads as the same material as the app behind it. **No circles, no blooms, no interior wash**: the only decoration is a very soft radial light along the inside of the border — four concentric strokes with alpha falling `1 → 0.55 → 0.26 → 0.10`, brightest at the top where light lands — that dissolves into the translucent base, plus the 1dp edge light sealing the silhouette.
 - **Variants**:
   1. `GroupedCard`: Inset rounded container containing multiple preference/settings rows separated by hairline insets.
   2. `MetricCard`: Large display number (32sp Bold), small label (12sp Footnote), subtle trend badge.
@@ -187,10 +191,10 @@ Active Indicator: Animated sliding pill background
 
 - **Layout Structure**: Inset grouped layout (`horizontalPadding = 20.dp`).
 - **Row Anatomy**:
-  - Leading: Optional colored squircle icon container (`30dp × 30dp`, `RoundedCornerShape(8.dp)`).
+  - Leading: Optional colored squircle icon container (`30dp × 30dp`, `RoundedCornerShape(12.dp)` — curvature matched to the 28dp cards).
   - Center: Label (17sp Regular) and optional secondary value (17sp Secondary).
   - Trailing: Subtle disclosure chevron (`Icons.Default.ChevronRight`, muted alpha) or iOS-style Toggle Switch.
-- **Separators**: Hairline divider begins indented past the leading icon (`insetStart = 56.dp`).
+- **Separators**: Hairline divider begins indented past the leading icon (`insetStart = 62.dp` = 20 gutter + 30 icon + 12 gap).
 
 ---
 

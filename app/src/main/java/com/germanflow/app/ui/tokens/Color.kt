@@ -36,7 +36,19 @@ data class IOSColors(
     val isDark: Boolean
 )
 
-/** Light mode — pure white canvas (DESIGN.md §2.1). */
+/**
+ * Light mode — pearl atmosphere + frosted glass cards (DESIGN.md §2.1).
+ *
+ * Text tokens are **opaque, not alpha-blended**. The alpha grays were tuned
+ * for the old flat `#FFFFFF` canvas; every screen now sits on the tinted
+ * pearl gradient (`pearlAtmosphere`) behind translucent glass cards, so a
+ * 30% black composited over blue-lavender glass landed near **1.9:1** and
+ * secondary/tertiary copy effectively disappeared. These are solid values
+ * measured against the *lightest* surface each can rest on (card glass
+ * ≈ #EEF1FA, canvas ≈ #FDFDFF):
+ *
+ *   primary   ≈ 19:1 (AAA)  · secondary ≈ 5.6:1 (AA body) · tertiary ≈ 3.4:1
+ */
 val LightIOSColors = IOSColors(
     canvas = Color(0xFFFFFFFF),
     cardGrouped = Color(0xFFF2F2F7),
@@ -44,18 +56,28 @@ val LightIOSColors = IOSColors(
     hairline = Color.Black.copy(alpha = 0.06f),
     fillTertiary = Color.Black.copy(alpha = 0.05f),
     textPrimary = Color(0xFF000000),
-    textSecondary = Color(0xFF3C3C43).copy(alpha = 0.60f),
-    textTertiary = Color(0xFF3C3C43).copy(alpha = 0.30f),
+    textSecondary = Color(0xFF5B6070),
+    textTertiary = Color(0xFF7C8195),
     accentPrimary = Color(0xFF007A5A),
     accentBlue = Color(0xFF007AFF),
     accentIndigo = Color(0xFF5856D6),
-    accentAmber = Color(0xFFFF9500),
+    // Burnt amber: #FF9500 is 2.1:1 on a white card — the streak number and
+    // "reviews due" count were unreadable. Same hue family, AA on glass.
+    accentAmber = Color(0xFFB25207),
     accentDestructive = Color(0xFFFF3B30),
     onAccent = Color.White,
     isDark = false
 )
 
-/** Dark mode — OLED pitch-black canvas (DESIGN.md §2.1). */
+/**
+ * Dark mode — obsidian atmosphere + charcoal glass cards (DESIGN.md §2.1).
+ *
+ * Same rule as light: opaque, surface-measured text. The 30% `#EBEBF5`
+ * blend composited to ≈ 2.3:1 over the lit top edge of a glass card, so
+ * captions, footers and locked-badge labels sank into the surface.
+ *
+ *   primary   18:1 (AAA) · secondary ≈ 6.0:1 (AA body) · tertiary ≈ 4.0:1
+ */
 val DarkIOSColors = IOSColors(
     canvas = Color(0xFF000000),
     cardGrouped = Color(0xFF1C1C1E),
@@ -63,8 +85,8 @@ val DarkIOSColors = IOSColors(
     hairline = Color.White.copy(alpha = 0.10f),
     fillTertiary = Color.White.copy(alpha = 0.08f),
     textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFEBEBF5).copy(alpha = 0.60f),
-    textTertiary = Color(0xFFEBEBF5).copy(alpha = 0.30f),
+    textSecondary = Color(0xFFA7ACC2),
+    textTertiary = Color(0xFF858B9E),
     accentPrimary = Color(0xFF30D158),
     accentBlue = Color(0xFF0A84FF),
     accentIndigo = Color(0xFF5E5CE6),

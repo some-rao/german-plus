@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.germanflow.app.ui.theme.IOS
@@ -112,17 +113,19 @@ fun IOSRow(
                     Modifier
                 }
             )
-            .padding(horizontal = spacing.md),
+            .padding(horizontal = spacing.gutter),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .clip(RoundedCornerShape(spacing.radiusXs))
+                    // Squircle softened 8dp → 12dp so its curvature reads as
+                    // the same family as the 28dp cards (DESIGN.md §5.5).
+                    .clip(RoundedCornerShape(spacing.radiusSm))
                     .background(
                         (iconTint ?: colors.accentBlue).copy(alpha = 0.15f),
-                        RoundedCornerShape(spacing.radiusXs)
+                        RoundedCornerShape(spacing.radiusSm)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -140,6 +143,8 @@ fun IOSRow(
             text = label,
             style = IOS.typography.body,
             color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
 
@@ -147,7 +152,9 @@ fun IOSRow(
             Text(
                 text = value,
                 style = IOS.typography.body,
-                color = colors.textSecondary
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -162,9 +169,9 @@ fun IOSRow(
     }
 }
 
-/** Hairline separator, inset past the leading icon (56dp = 16 + 30 + 10). */
+/** Hairline separator, inset past the leading icon (gutter 20 + icon 30 + gap 12). */
 @Composable
-fun IOSRowDivider(modifier: Modifier = Modifier, insetStart: Dp = 56.dp) {
+fun IOSRowDivider(modifier: Modifier = Modifier, insetStart: Dp = IOS.spacing.gutter + 42.dp) {
     Box(
         modifier = modifier
             .fillMaxWidth()

@@ -3,7 +3,6 @@ package com.germanflow.app.ui.glass
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -25,6 +24,7 @@ import com.germanflow.app.ui.glass.backdrop.highlight.Highlight
 import com.germanflow.app.ui.glass.backdrop.highlight.HighlightElement
 import com.germanflow.app.ui.glass.backdrop.internal.ShapeProvider
 import com.germanflow.app.ui.glass.backdrop.shadow.Shadow
+import com.germanflow.app.ui.theme.IOS
 
 /**
  * Liquid glass glue over the backdrop engine (ui/glass/backdrop).
@@ -68,15 +68,31 @@ private const val SURFACE_OPACITY = 0.4f
 private const val GLASS_RESOLUTION_SCALE = 0.33f
 
 internal val GLASS_EDGE_WIDTH = 0.5.dp
-internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
 
 /** True glass tint: slightly-off surface color, tinted toward the theme. */
 private val LightGlassTint = Color(0xFFFAFAFA)
-private val DarkGlassTint = Color(0xFF121212)
+// Charcoal, not near-black: on the pure-black canvas #121212 had nothing to
+// separate from, so the floating capsule dissolved into the page.
+private val DarkGlassTint = Color(0xFF1C1F28)
 
+/**
+ * Canvas the glass reads against — the **in-app** theme, never the system
+ * one (DESIGN.md §2.3): a forced-dark app under a light system must still
+ * get dark glass, otherwise the bar renders light over a dark page.
+ */
 @Composable
-private fun isLightCanvas(): Boolean =
-    if (isSystemInDarkTheme()) false else true
+private fun isLightCanvas(): Boolean = !IOS.colors.isDark
+
+/**
+ * Hairline sealing every glass edge. `White@0.10` is invisible over the
+ * pearl canvas, so light glass gets a dark ink line instead — it is the
+ * only thing defining a white bar on a white page. Dark keeps the white
+ * rim, now slightly stronger to hold the darker tint.
+ */
+@Composable
+internal fun glassEdgeColor(): Color =
+    if (isLightCanvas()) Color.Black.copy(alpha = 0.08f)
+    else Color.White.copy(alpha = 0.12f)
 
 /**
  * Icon/label color on glass: pure black/white off the canvas luminance —
@@ -119,7 +135,7 @@ fun Modifier.lightweightGlass(
                 Modifier
             }
         )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .border(GLASS_EDGE_WIDTH, glassEdgeColor(), shape)
 }
 
 /**
@@ -127,17 +143,24 @@ fun Modifier.lightweightGlass(
  * vibrancy boost, blur, lens refraction (API 33+), then a theme-adaptive
  * tint and the signature rim highlight + shadow.
  *
+ * @param surfaceAlpha how opaque the tint lands. The default keeps nested
+ * controls airy; large chrome (the floating bar) passes more so blurred
+ * page content stops bleeding through the surface.
+ *
  * Returns the receiver unchanged below API 31 or under reduce-dynamic-blur
  * (where the caller should have provided a solid fallback).
  */
 @Composable
-fun Modifier.liquidGlass(shape: CornerBasedShape): Modifier {
+fun Modifier.liquidGlass(
+    shape: CornerBasedShape,
+    surfaceAlpha: Float = SURFACE_OPACITY,
+): Modifier {
     if (!isGlassSupported()) return this
     if (LocalReduceDynamicBlur.current) {
         return background(
             if (isLightCanvas()) LightGlassTint else DarkGlassTint,
             shape
-        ).border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        ).border(GLASS_EDGE_WIDTH, glassEdgeColor(), shape)
     }
     val backdrop = LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
@@ -167,7 +190,7 @@ fun Modifier.liquidGlass(shape: CornerBasedShape): Modifier {
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },
         onDrawSurface = {
-            drawRect(color = surfaceTint.copy(alpha = SURFACE_OPACITY), size = size)
+            drawRect(color = surfaceTint.copy(alpha = surfaceAlpha), size = size)
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = GLASS_RESOLUTION_SCALE,

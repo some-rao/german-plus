@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Style
@@ -68,6 +68,19 @@ private val BarGutter: Dp = 16.dp
 private val BarBottomInset: Dp = 8.dp
 private val BarContentPadding: Dp = 6.dp
 
+/**
+ * Tint opacity of the bar's own glass. Higher than the nested-control
+ * default (0.40) because the bar sits over live scrolling content: at
+ * 0.40 the page's copy bled straight through the capsule in both themes.
+ */
+private val BarGlassAlpha: Float = 0.66f
+
+/** Resting-item fill, as a shade of the content color. */
+private fun chipAlpha(isDark: Boolean): Float = if (isDark) 0.10f else 0.07f
+
+/** Resting icon/label opacity on the bar's surface. */
+private fun restingAlpha(isDark: Boolean): Float = if (isDark) 0.72f else 0.62f
+
 private val TabHeight: Dp = 52.dp
 private val TabHorizontalPadding: Dp = 14.dp
 private val TabSpacing: Dp = 4.dp
@@ -88,7 +101,7 @@ private val IconSpring = spring<Float>(
 private val Tab.icon: ImageVector
     get() = when (this) {
         Tab.HOME -> Icons.Rounded.Home
-        Tab.LEARN -> Icons.Rounded.MenuBook
+        Tab.LEARN -> Icons.AutoMirrored.Rounded.MenuBook
         Tab.VOCAB -> Icons.Rounded.Style
         Tab.EXAM -> Icons.Rounded.Quiz
         Tab.PROFILE -> Icons.Rounded.Person
@@ -113,15 +126,18 @@ fun GlassTabBar(
             .navigationBarsPadding()
             .padding(horizontal = BarGutter)
             .padding(bottom = BarBottomInset)
-            // Solid fallback carries its own depth; glass draws its shadow.
-            .then(if (glass) Modifier else Modifier.shadow(BarElevation, PillShape))
+            // One elevation for both paths, laid down *outside* the clip so
+            // the capsule casts a real drop shadow — drawBackdrop's own
+            // shadow is clipped to the shape and never escapes it, so the
+            // glass bar previously floated with no depth at all.
+            .shadow(BarElevation, PillShape)
             .then(
                 if (glass) Modifier
                 else Modifier.background(IOS.colors.cardElevated, PillShape)
             )
             .clip(PillShape)
             .then(
-                if (glass) Modifier.liquidGlass(PillShape)
+                if (glass) Modifier.liquidGlass(PillShape, surfaceAlpha = BarGlassAlpha)
                 else Modifier.border(1.dp, IOS.colors.hairline, PillShape)
             )
             .padding(BarContentPadding),
@@ -150,7 +166,8 @@ private fun GlassTabItem(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val tint = if (selected) contentColor else contentColor.copy(alpha = 0.65f)
+    val isDark = IOS.colors.isDark
+    val tint = if (selected) contentColor else contentColor.copy(alpha = restingAlpha(isDark))
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.06f else 1f,
         animationSpec = IconSpring,
@@ -169,7 +186,10 @@ private fun GlassTabItem(
                 if (selected) {
                     Modifier.lightweightGlass(PillShape, fallbackColor = IOS.colors.fillTertiary)
                 } else {
-                    Modifier.background(contentColor.copy(alpha = 0.08f), PillShape)
+                    Modifier.background(
+                        contentColor.copy(alpha = chipAlpha(isDark)),
+                        PillShape
+                    )
                 }
             )
             .iosPressScale(interactionSource)

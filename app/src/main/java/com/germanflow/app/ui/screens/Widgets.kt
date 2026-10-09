@@ -29,8 +29,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,12 +51,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.germanflow.app.data.progress.Badge
+import com.germanflow.app.data.progress.BadgeIcon
 import com.germanflow.app.ui.components.iosPressScale
 import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.ui.components.pearlAtmosphere
@@ -215,7 +223,8 @@ fun StatTile(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
-    tint: Color? = null
+    tint: Color? = null,
+    icon: ImageVector? = null
 ) {
     val colors = IOS.colors
     Column(
@@ -223,6 +232,14 @@ fun StatTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(IOS.spacing.xxs)
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint ?: colors.textSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Text(
             text = value,
             style = IOS.typography.title,
@@ -232,7 +249,10 @@ fun StatTile(
         Text(
             text = label,
             style = IOS.typography.footnote,
-            color = colors.textSecondary
+            color = colors.textSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -245,11 +265,10 @@ fun BadgeTile(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
-    val tint = when {
-        !badge.unlocked -> colors.textTertiary
-        badge.icon.name.contains("FLAME") -> colors.accentAmber
-        badge.icon.name.contains("TROPHY") -> colors.accentIndigo
-        badge.icon.name.contains("BOOK") -> colors.accentBlue
+    val tint = when (badge.icon) {
+        BadgeIcon.FLAME -> colors.accentAmber
+        BadgeIcon.TROPHY -> colors.accentIndigo
+        BadgeIcon.BOOK -> colors.accentBlue
         else -> colors.accentPrimary
     }
     Column(
@@ -260,15 +279,18 @@ fun BadgeTile(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(18.dp))
+                // 18dp → 24dp: matches the softened squircle family (cards 28dp).
+                .clip(RoundedCornerShape(spacing.radiusXl))
                 .background(tint.copy(alpha = if (badge.unlocked) 0.16f else 0.07f)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = badgeIconGlyph(badge),
-                style = IOS.typography.title,
-                color = tint,
-                modifier = Modifier.alpha(if (badge.unlocked) 1f else 0.5f)
+            Icon(
+                imageVector = badgeIconVector(badge.icon),
+                contentDescription = null,
+                tint = if (badge.unlocked) tint else colors.textTertiary,
+                modifier = Modifier
+                    .size(26.dp)
+                    .alpha(if (badge.unlocked) 1f else 0.55f)
             )
         }
         Text(
@@ -276,17 +298,19 @@ fun BadgeTile(
             style = IOS.typography.caption,
             color = if (badge.unlocked) colors.textPrimary else colors.textTertiary,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }
 
-private fun badgeIconGlyph(badge: Badge): String = when (badge.icon) {
-    com.germanflow.app.data.progress.BadgeIcon.FLAME -> "🔥"
-    com.germanflow.app.data.progress.BadgeIcon.BOOK -> "📖"
-    com.germanflow.app.data.progress.BadgeIcon.TROPHY -> "🏆"
-    com.germanflow.app.data.progress.BadgeIcon.STAR -> "⭐"
-    com.germanflow.app.data.progress.BadgeIcon.CHECK -> "✓"
+/** Material vector for a badge — theme-tinted, unlike a colour emoji glyph. */
+private fun badgeIconVector(icon: BadgeIcon): ImageVector = when (icon) {
+    BadgeIcon.FLAME -> Icons.Rounded.LocalFireDepartment
+    BadgeIcon.BOOK -> Icons.AutoMirrored.Rounded.MenuBook
+    BadgeIcon.TROPHY -> Icons.Rounded.EmojiEvents
+    BadgeIcon.STAR -> Icons.Rounded.Star
+    BadgeIcon.CHECK -> Icons.Rounded.CheckCircle
 }
 
 enum class OptionState { IDLE, SELECTED, CORRECT, WRONG, DIMMED }

@@ -23,6 +23,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -119,11 +143,11 @@ fun ProfileScreen() {
                         .background(colors.accentBlue.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "G",
-                        style = IOS.typography.displayMedium,
-                        color = colors.accentBlue,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = "Profile",
+                        tint = colors.accentBlue,
+                        modifier = Modifier.size(34.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -152,17 +176,38 @@ fun ProfileScreen() {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        StatTile(value = "${state.user.currentStreak}", label = "streak", tint = colors.accentAmber)
-                        StatTile(value = "${state.user.totalReviews}", label = "reviews")
-                        StatTile(value = "${state.user.examsPassed}", label = "exams passed")
-                        StatTile(value = "${state.user.conceptsSaved}", label = "concepts")
+                        StatTile(
+                            value = "${state.user.currentStreak}",
+                            label = "streak",
+                            tint = colors.accentAmber,
+                            icon = Icons.Rounded.LocalFireDepartment,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatTile(
+                            value = "${state.user.totalReviews}",
+                            label = "reviews",
+                            icon = Icons.Rounded.Replay,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatTile(
+                            value = "${state.user.examsPassed}",
+                            label = "exams passed",
+                            icon = Icons.Rounded.School,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatTile(
+                            value = "${state.user.conceptsSaved}",
+                            label = "concepts",
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
         // ── Achievements ──
-        item { IOSSectionHeader(text = "Achievements") }
+        item { IOSSectionHeader(text = "Achievements", icon = Icons.Rounded.EmojiEvents) }
         item {
             val badges = Badges.compute(state.user, state.sectionsDone, state.user.examsPassed)
             Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
@@ -181,13 +226,15 @@ fun ProfileScreen() {
         }
 
         // ── Concept book ──
-        item { IOSSectionHeader(text = "Concept book") }
+        item { IOSSectionHeader(text = "Concept book", icon = Icons.AutoMirrored.Rounded.MenuBook) }
         item {
             IOSGroupedList {
                 IOSGroupedSurface {
                     IOSRow(
                         label = "Saved concepts",
                         value = "${concepts.size}",
+                        icon = Icons.Rounded.Bookmark,
+                        iconTint = colors.accentIndigo,
                         onClick = { expandedConcepts = !expandedConcepts }
                     )
                     if (expandedConcepts && concepts.isNotEmpty()) {
@@ -197,7 +244,7 @@ fun ProfileScreen() {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = spacing.md, vertical = spacing.sm)
+                                    .padding(horizontal = spacing.gutter, vertical = spacing.sm)
                             ) {
                                 Text(
                                     text = concept.title,
@@ -224,6 +271,8 @@ fun ProfileScreen() {
                         IOSRowDivider()
                         IOSRow(
                             label = "Save concepts from exam questions",
+                            icon = Icons.Rounded.BookmarkBorder,
+                            iconTint = colors.textSecondary,
                             showChevron = false
                         )
                     }
@@ -233,15 +282,17 @@ fun ProfileScreen() {
 
         // ── Exams ──
         if (attempts.isNotEmpty()) {
-            item { IOSSectionHeader(text = "Exam history") }
+            item { IOSSectionHeader(text = "Exam history", icon = Icons.Rounded.History) }
             item {
                 IOSGroupedList {
                     IOSGroupedSurface {
                         attempts.take(5).forEachIndexed { i, attempt ->
-                            if (i > 0) IOSRowDivider(insetStart = spacing.gutter)
+                            if (i > 0) IOSRowDivider()
                             IOSRow(
                                 label = attempt.chapterId.replace("chapter_", "Chapter ").ifBlank { "Exam" },
                                 value = "${attempt.scorePercent}% ${if (attempt.passed) "✓" else "·"}",
+                                icon = Icons.Rounded.Quiz,
+                                iconTint = if (attempt.passed) colors.accentPrimary else colors.accentAmber,
                                 showChevron = false
                             )
                         }
@@ -251,7 +302,7 @@ fun ProfileScreen() {
         }
 
         // ── Cloud backup ──
-        item { IOSSectionHeader(text = "Cloud backup") }
+        item { IOSSectionHeader(text = "Cloud backup", icon = Icons.Rounded.Cloud) }
         item {
             val statusText = when (val b = vm.backupState) {
                 is BackupState.Working -> b.label
@@ -267,26 +318,45 @@ fun ProfileScreen() {
                         IOSRow(
                             label = "Sign in for backup",
                             value = "Off",
+                            icon = Icons.Rounded.CloudUpload,
+                            iconTint = colors.accentBlue,
                             onClick = vm::signIn
                         )
                         IOSRowDivider()
                         IOSRow(
                             label = "Keeps streak & progress safe",
+                            icon = Icons.Rounded.Security,
+                            iconTint = colors.accentPrimary,
                             showChevron = false
                         )
                     } else {
-                        IOSRow(label = "Back up now", onClick = vm::backup)
+                        IOSRow(
+                            label = "Back up now",
+                            icon = Icons.Rounded.Cloud,
+                            iconTint = colors.accentBlue,
+                            onClick = vm::backup
+                        )
                         IOSRowDivider()
-                        IOSRow(label = "Restore from cloud", onClick = vm::prepareRestore)
+                        IOSRow(
+                            label = "Restore from cloud",
+                            icon = Icons.Rounded.CloudDownload,
+                            iconTint = colors.accentIndigo,
+                            onClick = vm::prepareRestore
+                        )
                         IOSRowDivider()
-                        IOSRow(label = "Sign out", onClick = vm::signOut)
+                        IOSRow(
+                            label = "Sign out",
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            iconTint = colors.accentDestructive,
+                            onClick = vm::signOut
+                        )
                     }
                 }
             }
         }
 
         // ── Settings ──
-        item { IOSSectionHeader(text = "Settings") }
+        item { IOSSectionHeader(text = "Settings", icon = Icons.Rounded.Settings) }
         item {
             IOSGroupedList(footer = "Dynamic blur follows Reduce Motion — turn it off on low-end devices.") {
                 IOSGroupedSurface {
@@ -297,12 +367,19 @@ fun ProfileScreen() {
                             ThemeMode.LIGHT -> "Light"
                             else -> "Dark"
                         },
+                        icon = Icons.Rounded.Palette,
+                        iconTint = colors.accentIndigo,
                         onClick = { dialog = ProfileDialog.THEME }
                     )
                     IOSRowDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
-                            IOSRow(label = "Reduce dynamic blur", showChevron = false)
+                            IOSRow(
+                                label = "Reduce dynamic blur",
+                                icon = Icons.Rounded.BlurOn,
+                                iconTint = colors.accentBlue,
+                                showChevron = false
+                            )
                         }
                         IOSSwitch(
                             checked = settings.reduceDynamicBlur,
@@ -314,6 +391,8 @@ fun ProfileScreen() {
                     IOSRow(
                         label = "Daily goal",
                         value = "${settings.dailyGoalMinutes} min",
+                        icon = Icons.Rounded.Flag,
+                        iconTint = colors.accentPrimary,
                         onClick = { dialog = ProfileDialog.GOAL }
                     )
                 }
@@ -325,7 +404,12 @@ fun ProfileScreen() {
                 IOSGroupedSurface {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
-                            IOSRow(label = "Daily reminder", showChevron = false)
+                            IOSRow(
+                                label = "Daily reminder",
+                                icon = Icons.Rounded.Notifications,
+                                iconTint = colors.accentAmber,
+                                showChevron = false
+                            )
                         }
                         IOSSwitch(
                             checked = settings.reminderEnabled,
@@ -349,6 +433,8 @@ fun ProfileScreen() {
                         IOSRow(
                             label = "Reminder time",
                             value = "%02d:%02d".format(settings.reminderHour, settings.reminderMinute),
+                            icon = Icons.Rounded.Schedule,
+                            iconTint = colors.accentAmber,
                             onClick = { dialog = ProfileDialog.REMINDER_TIME }
                         )
                     }
@@ -357,13 +443,25 @@ fun ProfileScreen() {
         }
 
         // ── About ──
-        item { IOSSectionHeader(text = "About") }
+        item { IOSSectionHeader(text = "About", icon = Icons.Rounded.Info) }
         item {
             IOSGroupedList(footer = "GermanFlow · curriculum from the public content repo.") {
                 IOSGroupedSurface {
-                    IOSRow(label = "Version", value = appVersion(), showChevron = false)
+                    IOSRow(
+                        label = "Version",
+                        value = appVersion(),
+                        icon = Icons.Rounded.Info,
+                        iconTint = colors.accentBlue,
+                        showChevron = false
+                    )
                     IOSRowDivider()
-                    IOSRow(label = "Content", value = "Bundled + OTA", showChevron = false)
+                    IOSRow(
+                        label = "Content",
+                        value = "Bundled + OTA",
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        iconTint = colors.accentIndigo,
+                        showChevron = false
+                    )
                 }
             }
         }
