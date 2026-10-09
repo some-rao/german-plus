@@ -24,6 +24,12 @@ interface ChapterDao {
     @Upsert
     suspend fun upsert(entity: ChapterProgressEntity)
 
+    @Upsert
+    suspend fun upsertAll(entities: List<ChapterProgressEntity>)
+
+    @Query("DELETE FROM chapters")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM chapters")
     suspend fun getAll(): List<ChapterProgressEntity>
 }
@@ -36,6 +42,9 @@ interface SectionDao {
     @Query("SELECT * FROM sections WHERE chapterId = :chapterId ORDER BY orderInChapter")
     suspend fun getForChapter(chapterId: String): List<SectionProgressEntity>
 
+    @Query("SELECT * FROM sections")
+    suspend fun all(): List<SectionProgressEntity>
+
     @Query("SELECT * FROM sections WHERE chapterId = :chapterId AND sectionId = :sectionId")
     suspend fun get(chapterId: String, sectionId: String): SectionProgressEntity?
 
@@ -44,6 +53,9 @@ interface SectionDao {
 
     @Upsert
     suspend fun upsertAll(entities: List<SectionProgressEntity>)
+
+    @Query("DELETE FROM sections")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -57,11 +69,20 @@ interface SrsDao {
     @Query("SELECT * FROM srs_cards WHERE chapterId = :chapterId")
     suspend fun forChapter(chapterId: String): List<SrsCardEntity>
 
+    @Query("SELECT * FROM srs_cards")
+    suspend fun allCards(): List<SrsCardEntity>
+
     @Query("SELECT COUNT(*) FROM srs_cards WHERE chapterId = :chapterId")
     fun observeLearnedCount(chapterId: String): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(entities: List<SrsCardEntity>)
+
+    @Insert
+    suspend fun insertAll(entities: List<SrsCardEntity>)
+
+    @Query("DELETE FROM srs_cards")
+    suspend fun deleteAll()
 
     @Update
     suspend fun update(card: SrsCardEntity)
@@ -90,14 +111,29 @@ interface StudyDayDao {
     @Query("SELECT * FROM study_days ORDER BY date DESC LIMIT :days")
     fun observeRecent(days: Int): Flow<List<StudyDayEntity>>
 
+    @Query("SELECT * FROM study_days")
+    suspend fun all(): List<StudyDayEntity>
+
     @Upsert
     suspend fun upsert(entity: StudyDayEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<StudyDayEntity>)
+
+    @Query("DELETE FROM study_days")
+    suspend fun deleteAll()
 }
 
 @Dao
 interface ConceptDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: SavedConceptEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<SavedConceptEntity>)
+
+    @Query("DELETE FROM saved_concepts")
+    suspend fun deleteAll()
 
     @Query("DELETE FROM saved_concepts WHERE conceptKey = :key")
     suspend fun delete(key: String)
@@ -107,6 +143,9 @@ interface ConceptDao {
 
     @Query("SELECT * FROM saved_concepts ORDER BY savedAt DESC")
     fun observeAll(): Flow<List<SavedConceptEntity>>
+
+    @Query("SELECT * FROM saved_concepts")
+    suspend fun all(): List<SavedConceptEntity>
 }
 
 @Dao
@@ -114,11 +153,20 @@ interface ExamAttemptDao {
     @Insert
     suspend fun insert(entity: ExamAttemptEntity): Long
 
+    @Insert
+    suspend fun insertAll(entities: List<ExamAttemptEntity>)
+
+    @Query("DELETE FROM exam_attempts")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM exam_attempts WHERE chapterId = :chapterId ORDER BY takenAt DESC")
     fun observeForChapter(chapterId: String): Flow<List<ExamAttemptEntity>>
 
     @Query("SELECT MAX(takenAt) FROM exam_attempts WHERE passed = 1")
     fun observeLatestPassTimestamp(): Flow<Long?>
+
+    @Query("SELECT * FROM exam_attempts")
+    suspend fun all(): List<ExamAttemptEntity>
 }
 
 @Dao
@@ -131,4 +179,7 @@ interface UserStateDao {
 
     @Upsert
     suspend fun upsert(entity: UserStateEntity)
+
+    @Query("DELETE FROM user_state")
+    suspend fun deleteAll()
 }

@@ -48,6 +48,9 @@ sealed class AppError(
     /** Local persistence failed (Room/DataStore/file writes). */
     class Storage(message: String, cause: Throwable? = null) : AppError(message, cause)
 
+    /** Optional backend not configured (e.g. Firebase before setup) or signed out. */
+    class Unavailable(message: String, cause: Throwable? = null) : AppError(message, cause)
+
     /** Anything unclassified — always logged with its stack trace. */
     class Unknown(message: String, cause: Throwable? = null) : AppError(message, cause)
 }

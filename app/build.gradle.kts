@@ -4,9 +4,21 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    // Firebase plugins applied in Phase 5 once google-services.json exists:
-    // alias(libs.plugins.google.services)
-    // alias(libs.plugins.firebase.crashlytics)
+    // Firebase Gradle plugins are on the classpath but NOT applied until
+    // app/google-services.json exists — the build (and CI) stays green
+    // before the Firebase project is configured. Drop the file in and
+    // rebuild to enable Analytics/Crashlytics/FCM wiring. See
+    // docs/FIREBASE_SETUP.md.
+    alias(libs.plugins.google.services) apply false
+    alias(libs.plugins.firebase.crashlytics) apply false
+}
+
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+} else {
+    logger.warn("google-services.json not found — Firebase plugins NOT applied (expected until Firebase setup, see docs/FIREBASE_SETUP.md)")
 }
 
 android {

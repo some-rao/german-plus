@@ -3,6 +3,7 @@ package com.germanflow.app.data.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 /**
  * P4 persistence — user progress, SRS state, attempts.
@@ -10,9 +11,13 @@ import androidx.room.PrimaryKey
  * Content is NOT in Room: curriculum ships as JSON (P3) and stays there.
  * Everything here is user-generated state, which is exactly what Room
  * is for. Enums are stored as strings so migrations stay readable.
+ *
+ * Entities marked @Serializable also travel in the cloud backup
+ * snapshot (P5) — one source of truth, no parallel DTOs to drift.
  */
 
 /** Chapter-level roadmap status. */
+@Serializable
 @Entity(tableName = "chapters")
 data class ChapterProgressEntity(
     @PrimaryKey val chapterId: String,
@@ -22,6 +27,7 @@ data class ChapterProgressEntity(
 )
 
 /** Section-level module status within a chapter. */
+@Serializable
 @Entity(
     tableName = "sections",
     primaryKeys = ["chapterId", "sectionId"]
@@ -40,6 +46,7 @@ data class SectionProgressEntity(
  * One SM-2 card per vocab word. word ids are unique *per chapter*,
  * so the composite key is (chapterId, wordId).
  */
+@Serializable
 @Entity(
     tableName = "srs_cards",
     indices = [Index(value = ["chapterId", "wordId"], unique = true), Index("dueAt")]
@@ -69,6 +76,7 @@ data class ReviewLogEntity(
 )
 
 /** Daily study totals — powers streaks and the daily goal. */
+@Serializable
 @Entity(tableName = "study_days")
 data class StudyDayEntity(
     @PrimaryKey val date: String,           // ISO-8601 yyyy-MM-dd (local)
@@ -78,6 +86,7 @@ data class StudyDayEntity(
 )
 
 /** Concept book entries saved from exam questions (P3 exam.json concept). */
+@Serializable
 @Entity(tableName = "saved_concepts")
 data class SavedConceptEntity(
     @PrimaryKey val conceptKey: String,     // "$chapterId:$questionId"
@@ -92,6 +101,7 @@ data class SavedConceptEntity(
 )
 
 /** Goethe-simulation attempts — Profile shows these as exams passed. */
+@Serializable
 @Entity(tableName = "exam_attempts")
 data class ExamAttemptEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -104,6 +114,7 @@ data class ExamAttemptEntity(
 )
 
 /** Single-row counter table (id always 1). */
+@Serializable
 @Entity(tableName = "user_state")
 data class UserStateEntity(
     @PrimaryKey val id: Int = 1,
