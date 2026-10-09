@@ -6,9 +6,12 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MenuBook
@@ -25,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -40,9 +45,16 @@ import com.germanflow.app.GermanFlowApplication
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.ui.glass.LocalAppBackdrop
 import com.germanflow.app.ui.glass.LocalLiquidGlassEnabled
+import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
+import com.germanflow.app.ui.glass.backdrop.backdrops.LayerBackdrop
 import com.germanflow.app.ui.glass.backdrop.backdrops.layerBackdrop
 import com.germanflow.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.germanflow.app.ui.glass.f.FloatingTabBar
+import com.germanflow.app.ui.glass.f.FloatingTabBarDefaults
+import com.germanflow.app.ui.glass.glassContentColor
+import com.germanflow.app.ui.glass.glassIndicatorColor
+import com.germanflow.app.ui.glass.isGlassSupported
+import com.germanflow.app.ui.glass.liquidGlass
 import com.germanflow.app.ui.glass.rememberIosOverscrollFactory
 import com.germanflow.app.ui.screens.ExamScreen
 import com.germanflow.app.ui.screens.ExamSessionScreen
@@ -87,18 +99,12 @@ fun GermanFlowApp() {
         LocalAppBackdrop provides appBackdrop,
         LocalAppContainer provides container
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(appBackdrop)
-        ) {
-            ShellContent(navController)
-        }
+        ShellContent(navController, appBackdrop)
     }
 }
 
 @Composable
-private fun ShellContent(navController: NavHostController) {
+private fun ShellContent(navController: NavHostController, appBackdrop: LayerBackdrop) {
     val startDestination = Routes.HOME
     var currentTab by remember { mutableStateOf(Tab.HOME) }
 
@@ -106,13 +112,32 @@ private fun ShellContent(navController: NavHostController) {
     val currentRoute = backStackEntry?.destination?.route
     val showTabBar = currentRoute in Routes.baseRoutes
 
+    // BitChord only records the page into the backdrop when glass is actually
+    // going to sample it — recording the whole page into a layer for no reader
+    // is exactly the cost "reduce dynamic blur" exists to remove.
+    val reduceBlur = LocalReduceDynamicBlur.current
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceBlur
+
     SharedTransitionLayout {
         Box(modifier = Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                modifier = Modifier.fillMaxSize()
+            // Only the *page* is recorded into the layer the glass samples.
+            // The glass tab bar below lives OUTSIDE this Box, so it draws the
+            // recorded layer as a sibling. Placing the bar inside this Box —
+            // i.e. recording the bar into the very layer its own glass draws —
+            // makes the layer draw itself: libhwui's prepareTreeImpl then
+            // recurses forever and the RenderThread dies of a stack overflow
+            // (the SIGSEGV that was killing the app a couple of seconds after
+            // every launch).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (glass) Modifier.layerBackdrop(appBackdrop) else Modifier)
             ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         onOpenSection = { chapterId, sectionId ->
@@ -175,48 +200,115 @@ private fun ShellContent(navController: NavHostController) {
                     )
                 }
             }
+            }
 
             if (showTabBar) {
+                // BitChord GlassNavBar pattern: liquid-glass surfaces, transparent
+                // bar background, zero elevation (the glass draws its own), 16dp
+                // side gutters so the bar floats instead of spanning the phone,
+                // and per-tab padding without the library's 20dp horizontal (the
+                // cause of the label overflow) — tabs divide the pill by weight.
+                val pillShape = remember { RoundedCornerShape(percent = 50) }
+                val glassSurface: @Composable () -> Modifier = {
+                    if (glass) Modifier.liquidGlass(shape = pillShape) else Modifier
+                }
+                val selectedTint = if (glass) glassContentColor() else IOS.colors.textPrimary
+                val unselectedTint = selectedTint.copy(alpha = 0.65f)
+
                 FloatingTabBar(
                     isInline = false,
                     selectedTabKey = currentTab.key,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = IOS.spacing.sm)
-                ) {
-                    Tab.entries.forEach { t ->
-                        tab(
-                            key = t.key,
-                            title = {
-                                Text(
-                                    text = t.label,
-                                    style = IOS.typography.tinyLabel,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = t.icon,
-                                    contentDescription = t.label,
-                                    modifier = Modifier.padding(2.dp)
-                                )
-                            },
-                            onClick = {
-                                currentTab = t
-                                navController.navigate(tabRoute(t)) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                        .padding(horizontal = BAR_GUTTER)
+                        .padding(bottom = 2.dp),
+                    tabBarContentModifier = glassSurface,
+                    colors = if (glass) {
+                        FloatingTabBarDefaults.colors(
+                            backgroundColor = Color.Transparent,
+                            accessoryBackgroundColor = Color.Transparent,
+                            indicatorColor = glassIndicatorColor().copy(alpha = 0.5f)
                         )
+                    } else {
+                        FloatingTabBarDefaults.colors(
+                            backgroundColor = IOS.colors.cardElevated,
+                            accessoryBackgroundColor = IOS.colors.cardElevated,
+                            indicatorColor = IOS.colors.fillTertiary
+                        )
+                    },
+                    elevations = FloatingTabBarDefaults.elevations(
+                        inlineElevation = if (glass) 0.dp else 6.dp,
+                        expandedElevation = if (glass) 0.dp else 12.dp
+                    ),
+                    sizes = FloatingTabBarDefaults.sizes(
+                        tabBarContentPadding = PaddingValues(PILL_INSET),
+                        tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING)
+                    ),
+                    contentKey = currentTab.key
+                ) {
+                    Tab.entries.forEachIndexed { i, t ->
+                        val tint = if (t == currentTab) selectedTint else unselectedTint
+                        val onClick = {
+                            currentTab = t
+                            navController.navigate(tabRoute(t)) {
+                                popUpTo(Routes.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                        if (i == Tab.entries.lastIndex) {
+                            // BitChord's layout: the last tab is a standalone
+                            // circle beside the pill (their Search).
+                            standaloneTab(
+                                key = t.key,
+                                icon = {
+                                    Icon(
+                                        imageVector = t.icon,
+                                        contentDescription = t.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                },
+                                onClick = onClick
+                            )
+                        } else {
+                            tab(
+                                key = t.key,
+                                icon = {
+                                    Icon(
+                                        imageVector = t.icon,
+                                        contentDescription = t.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(25.dp)
+                                    )
+                                },
+                                title = {
+                                    Text(
+                                        text = t.label,
+                                        style = IOS.typography.tinyLabel,
+                                        color = tint,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = TAB_ICON_LABEL_GAP)
+                                    )
+                                },
+                                onClick = onClick
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** BitChord floating-bar metrics (GlassNavBar / FloatingBottomBar). */
+private val BAR_GUTTER = 16.dp
+private val PILL_INSET = 6.dp
+private val TAB_VERTICAL_PADDING = 9.dp
+private val TAB_ICON_LABEL_GAP = 2.dp
 
 private fun tabRoute(tab: Tab): String = when (tab) {
     Tab.HOME -> Routes.HOME
