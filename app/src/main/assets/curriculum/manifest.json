@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": 1,
+  "lastUpdated": "2026-10-09T00:00:00Z",
+  "remoteBaseUrl": "https://raw.githubusercontent.com/germanflow/curriculum-data/main/",
+  "chapters": [
+    {
+      "id": "chapter_01",
+      "number": 1,
+      "title": "Erste Schritte & Kennenlernen",
+      "level": "A1",
+      "indexFile": "chapter_01/index.json",
+      "version": 1
+    }
+  ]
+}

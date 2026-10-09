@@ -36,7 +36,7 @@ sealed interface AppResult<out T> {
 
 /** Typed failure causes — the debugging trail starts here. */
 sealed class AppError(
-    message: String,
+    val message: String,
     val cause: Throwable? = null
 ) {
     /** Remote fetch failed (offline, timeout, HTTP error). */
