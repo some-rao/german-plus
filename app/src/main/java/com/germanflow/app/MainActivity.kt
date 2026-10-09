@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
@@ -17,6 +18,7 @@ import com.germanflow.app.ui.theme.GermanFlowTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as GermanFlowApplication).container

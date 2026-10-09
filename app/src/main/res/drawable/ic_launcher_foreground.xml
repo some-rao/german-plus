@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!--
+      German+ mark, authored in the 512-space of logos/german-plus-concept-b-tricolor-plus.svg
+      and scaled into the adaptive-icon safe zone (plus span 296 -> 66dp of the 108 canvas).
+
+      clip-path = union of the two rounded rects (same winding -> nonzero union).
+    -->
+    <group
+        android:scaleX="0.223"
+        android:scaleY="0.223"
+        android:translateX="-3.08"
+        android:translateY="-3.08">
+
+        <clip-path
+            android:pathData="M242,108 L270,108 A44,44 0 0 1 314,152 L314,360 A44,44 0 0 1 270,404 L242,404 A44,44 0 0 1 198,360 L198,152 A44,44 0 0 1 242,108 Z
+                              M152,198 L360,198 A44,44 0 0 1 404,242 L404,270 A44,44 0 0 1 360,314 L152,314 A44,44 0 0 1 108,270 L108,242 A44,44 0 0 1 152,198 Z" />
+
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:rotation="-30">
+            <path
+                android:fillColor="#FFCE00"
+                android:pathData="M-48,285 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 L528,620 L-48,620 Z" />
+            <path
+                android:fillColor="#DD0000"
+                android:pathData="M-48,195 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 L528,319 q-48,26 -96,0 q-48,-26 -96,0 q-48,26 -96,0 q-48,-26 -96,0 q-48,26 -96,0 q-48,-26 -96,0 Z" />
+            <path
+                android:fillColor="#000000"
+                android:pathData="M-48,-100 L528,-100 L528,239 q-48,26 -96,0 q-48,-26 -96,0 q-48,26 -96,0 q-48,-26 -96,0 q-48,26 -96,0 q-48,-26 -96,0 Z" />
+        </group>
+    </group>
+</vector>

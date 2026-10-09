@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base platform theme; Compose owns all in-app styling.
-         Transparent bars because MainActivity uses enableEdgeToEdge(). -->
+         Transparent bars because MainActivity uses enableEdgeToEdge().
+         windowBackground is pearl, not white — no flash on cold start. -->
     <style name="Theme.GermanFlow" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/splash_bg</item>
+    </style>
+
+    <!-- Android 12+ splash; core-splashscreen backports it to API 23+. -->
+    <style name="Theme.GermanFlow.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.GermanFlow</item>
     </style>
 </resources>

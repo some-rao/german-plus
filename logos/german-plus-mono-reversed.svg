@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="German+ logo, reversed white">
+  <title>German+ Logo — Reversed (White)</title>
+  <desc>Single-color white upright rounded plus with long slim arms, with the two wavy separator cuts (tilted 30 degrees left) as negative-space gaps, for dark backgrounds.</desc>
+  <defs>
+    <mask id="waveCutsRev">
+      <rect x="0" y="0" width="512" height="512" fill="#FFFFFF"/>
+      <g transform="rotate(-30 256 256)">
+        <path d="M-48,239 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0" fill="none" stroke="#000000" stroke-width="10" stroke-linecap="round"/>
+        <path d="M-48,319 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0 q48,-26 96,0 q48,26 96,0" fill="none" stroke="#000000" stroke-width="10" stroke-linecap="round"/>
+      </g>
+    </mask>
+  </defs>
+  <g mask="url(#waveCutsRev)">
+    <rect x="198" y="108" width="116" height="296" rx="44" ry="44" fill="#FFFFFF"/>
+    <rect x="108" y="198" width="296" height="116" rx="44" ry="44" fill="#FFFFFF"/>
+  </g>
+</svg>
