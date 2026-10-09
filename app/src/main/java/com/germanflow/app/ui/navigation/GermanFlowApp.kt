@@ -27,11 +27,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.germanflow.app.GermanFlowApplication
+import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.ui.glass.LocalAppBackdrop
 import com.germanflow.app.ui.glass.LocalLiquidGlassEnabled
 import com.germanflow.app.ui.glass.backdrop.backdrops.layerBackdrop
@@ -39,9 +45,11 @@ import com.germanflow.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.germanflow.app.ui.glass.f.FloatingTabBar
 import com.germanflow.app.ui.glass.rememberIosOverscrollFactory
 import com.germanflow.app.ui.screens.ExamScreen
+import com.germanflow.app.ui.screens.ExamSessionScreen
 import com.germanflow.app.ui.screens.HomeScreen
 import com.germanflow.app.ui.screens.LearnScreen
 import com.germanflow.app.ui.screens.ProfileScreen
+import com.germanflow.app.ui.screens.SectionScreen
 import com.germanflow.app.ui.screens.VocabScreen
 import com.germanflow.app.ui.theme.IOS
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,18 +68,24 @@ private val Tab.icon: ImageVector
 
 /**
  * P2 root: records the app page into a LayerBackdrop (what glass samples),
- * installs iOS overscroll, and hosts the 5-tab glass shell.
+ * installs iOS overscroll, and hosts the 5-tab glass shell (P6: real
+ * screens + pushed detail routes).
  */
 @Composable
 fun GermanFlowApp() {
     val navController = rememberNavController()
-
     val appBackdrop = rememberLayerBackdrop()
+
+    val context = LocalContext.current
+    val container = remember(context) {
+        (context.applicationContext as GermanFlowApplication).container
+    }
 
     CompositionLocalProvider(
         LocalOverscrollFactory provides rememberIosOverscrollFactory(),
         LocalLiquidGlassEnabled provides true,
-        LocalAppBackdrop provides appBackdrop
+        LocalAppBackdrop provides appBackdrop,
+        LocalAppContainer provides container
     ) {
         Box(
             modifier = Modifier
@@ -88,6 +102,10 @@ private fun ShellContent(navController: NavHostController) {
     val startDestination = Routes.HOME
     var currentTab by remember { mutableStateOf(Tab.HOME) }
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showTabBar = currentRoute in Routes.baseRoutes
+
     SharedTransitionLayout {
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
@@ -95,47 +113,105 @@ private fun ShellContent(navController: NavHostController) {
                 startDestination = startDestination,
                 modifier = Modifier.fillMaxSize()
             ) {
-                composable(Routes.HOME) { HomeScreen() }
-                composable(Routes.LEARN) { LearnScreen() }
-                composable(Routes.VOCAB) { VocabScreen() }
-                composable(Routes.EXAM) { ExamScreen() }
-                composable(Routes.PROFILE) { ProfileScreen() }
-            }
-
-            FloatingTabBar(
-                isInline = false,
-                selectedTabKey = currentTab.key,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = IOS.spacing.sm)
-            ) {
-                Tab.entries.forEach { t ->
-                    tab(
-                        key = t.key,
-                        title = {
-                            Text(
-                                text = t.label,
-                                style = IOS.typography.tinyLabel,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        onOpenSection = { chapterId, sectionId ->
+                            navController.navigate(Routes.section(chapterId, sectionId))
                         },
-                        icon = {
-                            Icon(
-                                imageVector = t.icon,
-                                contentDescription = t.label,
-                                modifier = Modifier.padding(2.dp)
-                            )
-                        },
-                        onClick = {
-                            currentTab = t
-                            navController.navigate(tabRoute(t)) {
+                        onStartReviews = {
+                            NavSignals.startReview = true
+                            navController.navigate(Routes.VOCAB) {
                                 popUpTo(Routes.HOME) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
                         }
                     )
+                }
+                composable(Routes.LEARN) {
+                    LearnScreen(
+                        onOpenSection = { chapterId, sectionId ->
+                            navController.navigate(Routes.section(chapterId, sectionId))
+                        }
+                    )
+                }
+                composable(Routes.VOCAB) { VocabScreen() }
+                composable(Routes.EXAM) {
+                    ExamScreen(
+                        onOpenExam = { chapterId ->
+                            navController.navigate(Routes.examSession(chapterId))
+                        }
+                    )
+                }
+                composable(Routes.PROFILE) { ProfileScreen() }
+
+                composable(
+                    route = Routes.SECTION,
+                    arguments = listOf(
+                        navArgument(Routes.ARG_CHAPTER) { type = NavType.StringType },
+                        navArgument(Routes.ARG_SECTION) { type = NavType.StringType }
+                    )
+                ) { entry ->
+                    val chapterId = entry.arguments?.getString(Routes.ARG_CHAPTER).orEmpty()
+                    val sectionId = entry.arguments?.getString(Routes.ARG_SECTION).orEmpty()
+                    SectionScreen(
+                        chapterId = chapterId,
+                        sectionId = sectionId,
+                        onBack = { navController.popBackStack() },
+                        onFinished = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = Routes.EXAM_SESSION,
+                    arguments = listOf(
+                        navArgument(Routes.ARG_CHAPTER) { type = NavType.StringType }
+                    )
+                ) { entry ->
+                    val chapterId = entry.arguments?.getString(Routes.ARG_CHAPTER).orEmpty()
+                    ExamSessionScreen(
+                        chapterId = chapterId,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+
+            if (showTabBar) {
+                FloatingTabBar(
+                    isInline = false,
+                    selectedTabKey = currentTab.key,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = IOS.spacing.sm)
+                ) {
+                    Tab.entries.forEach { t ->
+                        tab(
+                            key = t.key,
+                            title = {
+                                Text(
+                                    text = t.label,
+                                    style = IOS.typography.tinyLabel,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = t.icon,
+                                    contentDescription = t.label,
+                                    modifier = Modifier.padding(2.dp)
+                                )
+                            },
+                            onClick = {
+                                currentTab = t
+                                navController.navigate(tabRoute(t)) {
+                                    popUpTo(Routes.HOME) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

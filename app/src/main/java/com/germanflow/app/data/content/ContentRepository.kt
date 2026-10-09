@@ -10,6 +10,8 @@ import com.germanflow.app.data.content.models.Manifest
 import com.germanflow.app.data.content.models.Section
 import com.germanflow.app.data.content.models.VocabBank
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
@@ -19,8 +21,8 @@ import kotlinx.serialization.json.Json
  *   2. Bundled APK assets (guaranteed offline out-of-the-box)
  *
  * Parsing is kotlinx-serialization: a malformed file becomes a typed
- * AppError.Parse, never a crash. Thread-safe, no state — safe to call
- * from any dispatcher.
+ * AppError.Parse, never a crash. The load functions dispatch to
+ * Dispatchers.IO internally — call them from any coroutine safely.
  */
 object ContentRepository {
     private const val TAG = "Content"
@@ -62,17 +64,18 @@ object ContentRepository {
             )
     }
 
-    fun loadManifest(context: Context): AppResult<Manifest> = parse(context, "manifest.json")
+    suspend fun loadManifest(context: Context): AppResult<Manifest> =
+        withContext(Dispatchers.IO) { parse(context, "manifest.json") }
 
-    fun loadIndex(context: Context, chapterId: String): AppResult<ChapterIndex> =
-        parse(context, "$chapterId/index.json")
+    suspend fun loadIndex(context: Context, chapterId: String): AppResult<ChapterIndex> =
+        withContext(Dispatchers.IO) { parse(context, "$chapterId/index.json") }
 
-    fun loadSection(context: Context, chapterId: String, file: String): AppResult<Section> =
-        parse(context, "$chapterId/$file")
+    suspend fun loadSection(context: Context, chapterId: String, file: String): AppResult<Section> =
+        withContext(Dispatchers.IO) { parse(context, "$chapterId/$file") }
 
-    fun loadVocab(context: Context, chapterId: String, file: String = "vocab.json"): AppResult<VocabBank> =
-        parse(context, "$chapterId/$file")
+    suspend fun loadVocab(context: Context, chapterId: String, file: String = "vocab.json"): AppResult<VocabBank> =
+        withContext(Dispatchers.IO) { parse(context, "$chapterId/$file") }
 
-    fun loadExam(context: Context, chapterId: String, file: String = "exam.json"): AppResult<ExamPaper> =
-        parse(context, "$chapterId/$file")
+    suspend fun loadExam(context: Context, chapterId: String, file: String = "exam.json"): AppResult<ExamPaper> =
+        withContext(Dispatchers.IO) { parse(context, "$chapterId/$file") }
 }

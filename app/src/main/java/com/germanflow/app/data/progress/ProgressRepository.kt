@@ -5,6 +5,7 @@ import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
 import com.germanflow.app.data.db.AppDatabase
 import com.germanflow.app.data.db.ChapterProgressEntity
+import com.germanflow.app.data.db.ExamAttemptEntity
 import com.germanflow.app.data.db.SavedConceptEntity
 import com.germanflow.app.data.db.SectionProgressEntity
 import com.germanflow.app.data.db.StudyDayEntity
@@ -164,6 +165,14 @@ class ProgressRepository(private val db: AppDatabase) {
     )
 
     fun observeConcepts(): Flow<List<SavedConceptEntity>> = db.conceptDao().observeAll()
+
+    fun observeExamAttempts(chapterId: String): Flow<List<ExamAttemptEntity>> =
+        db.examAttemptDao().observeForChapter(chapterId)
+
+    fun observeAllExamAttempts(): Flow<List<ExamAttemptEntity>> =
+        db.examAttemptDao().observeAll()
+
+    fun observeConceptCount(): Flow<Int> = db.conceptDao().observeCount()
 
     suspend fun saveExamAttempt(
         chapterId: String,

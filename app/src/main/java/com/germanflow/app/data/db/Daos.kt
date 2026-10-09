@@ -132,6 +132,9 @@ interface ConceptDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<SavedConceptEntity>)
 
+    @Query("SELECT COUNT(*) FROM saved_concepts")
+    fun observeCount(): Flow<Int>
+
     @Query("DELETE FROM saved_concepts")
     suspend fun deleteAll()
 
@@ -167,6 +170,9 @@ interface ExamAttemptDao {
 
     @Query("SELECT * FROM exam_attempts")
     suspend fun all(): List<ExamAttemptEntity>
+
+    @Query("SELECT * FROM exam_attempts ORDER BY takenAt DESC")
+    fun observeAll(): Flow<List<ExamAttemptEntity>>
 }
 
 @Dao

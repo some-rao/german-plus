@@ -16,6 +16,9 @@ import com.germanflow.app.data.srs.SrsRepository
  */
 class AppContainer(context: Context) {
 
+    /** Application context for pieces that need it (sync, reminders). */
+    val appContext: Context = context.applicationContext
+
     val database: AppDatabase = AppDatabase.build(context)
 
     val settings: SettingsRepository = SettingsRepository(context)
