@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +57,14 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
     val state by vm.state.collectAsState()
     val colors = IOS.colors
     val spacing = IOS.spacing
+
+    // First frame — while the roadmap seeds and progress loads, the page
+    // mirrors its own layout in pulsing blocks instead of flashing empty
+    // cards at "0" before the real numbers arrive.
+    if (state.loading) {
+        HomeSkeleton()
+        return
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -271,18 +280,130 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                 badges.forEach { BadgeTile(it) }
             }
         }
+    }
+}
 
-        if (state.loading) {
-            item {
-                Text(
-                    text = "Loading your progress…",
-                    style = IOS.typography.footnote,
-                    color = colors.textTertiary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = spacing.lg),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
+/**
+ * Pulsing first-frame skeleton, laid out to match the real Home page —
+ * greeting, goal ring, continue card, reviews card, badge row — so the
+ * transition into live content is a fill-in, not a reflow.
+ */
+@Composable
+private fun HomeSkeleton() {
+    val colors = IOS.colors
+    val spacing = IOS.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .verticalScroll(rememberScrollState())
+            .padding(top = spacing.lg, bottom = TabBarInset),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+    ) {
+        // Greeting + streak chip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.gutter),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                SkeletonBlock(width = 180.dp, height = 30.dp)
+                Spacer(Modifier.height(spacing.xs))
+                SkeletonBlock(width = 120.dp, height = 14.dp)
+            }
+            SkeletonBlock(
+                width = 56.dp,
+                height = 30.dp,
+                shape = RoundedCornerShape(spacing.pill)
+            )
+        }
+
+        // Daily goal card
+        Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+            IOSCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.lg)
+                ) {
+                    SkeletonBlock(width = 88.dp, height = 88.dp, shape = CircleShape)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        SkeletonBlock(width = 110.dp, height = 16.dp)
+                        SkeletonBlock(width = 170.dp, height = 26.dp)
+                        SkeletonBlock(width = 140.dp, height = 14.dp)
+                    }
+                }
+            }
+        }
+
+        // Continue-learning card
+        Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+            IOSCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    SkeletonBlock(
+                        width = 48.dp,
+                        height = 48.dp,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                    ) {
+                        SkeletonBlock(width = 170.dp, height = 20.dp)
+                        SkeletonBlock(width = 120.dp, height = 14.dp)
+                    }
+                    SkeletonBlock(
+                        width = 72.dp,
+                        height = 40.dp,
+                        shape = RoundedCornerShape(spacing.pill)
+                    )
+                }
+            }
+        }
+
+        // Reviews card
+        Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+            IOSCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                ) {
+                    SkeletonBlock(
+                        width = 48.dp,
+                        height = 48.dp,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                    ) {
+                        SkeletonBlock(width = 190.dp, height = 20.dp)
+                        SkeletonBlock(width = 150.dp, height = 14.dp)
+                    }
+                }
+            }
+        }
+
+        // Achievement tiles
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.gutter),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+        ) {
+            repeat(5) {
+                SkeletonBlock(width = 64.dp, height = 64.dp, shape = RoundedCornerShape(18.dp))
             }
         }
     }

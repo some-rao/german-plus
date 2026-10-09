@@ -1,8 +1,14 @@
 package com.germanflow.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +58,35 @@ import com.germanflow.app.ui.theme.IOS
 
 /** Bottom inset so tab-screen content clears the floating tab bar. */
 val TabBarInset = 108.dp
+
+/**
+ * A single pulsing skeleton placeholder block — the iOS-style loading
+ * shimmer, built from the design system's own fill color so it reads as
+ * part of the page rather than a spinner dropped on top of it.
+ */
+@Composable
+fun SkeletonBlock(
+    width: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(IOS.spacing.sm)
+) {
+    val pulse = rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeletonPulse"
+    )
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .clip(shape)
+            .background(IOS.colors.fillTertiary.copy(alpha = pulse.value))
+    )
+}
 
 /** Top bar for pushed detail screens (section runner, exam session). */
 @Composable

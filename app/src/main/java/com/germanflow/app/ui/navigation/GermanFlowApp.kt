@@ -65,8 +65,8 @@ import com.germanflow.app.ui.screens.SectionScreen
 import com.germanflow.app.ui.screens.VocabScreen
 import com.germanflow.app.ui.theme.IOS
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.text.font.FontWeight
 
 private val Tab.icon: ImageVector
@@ -136,7 +136,14 @@ private fun ShellContent(navController: NavHostController, appBackdrop: LayerBac
                 NavHost(
                     navController = navController,
                     startDestination = startDestination,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Android 15 enforces edge-to-edge: without this the
+                        // big titles slide under the camera notch and bottom
+                        // action bars sit beneath the system nav buttons.
+                        // One padding at the shell lifts every page — the
+                        // floating tab bar above handles its own insets.
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
                 ) {
                 composable(Routes.HOME) {
                     HomeScreen(
