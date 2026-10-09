@@ -94,18 +94,31 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     // ── Auth ──────────────────────────────────────────────────────
 
-    fun signIn() {
+    /**
+     * Runs [block] with a live session, signing in anonymously first if
+     * needed — so backup/restore are one tap, not "tap to sign in, tap again
+     * to actually do it". Auth failure lands in [onError].
+     */
+    private fun withAuth(onError: (String) -> Unit, block: suspend () -> Unit) {
         viewModelScope.launch {
-            when (val r = c.auth.signInAnonymously()) {
-                is AppResult.Success -> {
-                    authUser = r.data
-                    Analytics.log(Analytics.SIGN_IN, "method" to "anonymous")
+            if (authUser == null) {
+                when (val r = c.auth.signInAnonymously()) {
+                    is AppResult.Success -> {
+                        authUser = r.data
+                        Analytics.log(Analytics.SIGN_IN, "method" to "anonymous")
+                    }
+                    is AppResult.Failure -> {
+                        Logger.w(TAG, "signIn failed: ${r.error.message}")
+                        onError(r.error.message)
+                        return@launch
+                    }
                 }
-                is AppResult.Failure ->
-                    Logger.w(TAG, "signIn failed: ${r.error.message}")
             }
+            block()
         }
     }
+
+    fun signIn() = withAuth({ backupState = BackupState.Failed(it) }) { /* sign-in only */ }
 
     fun signOut() {
         c.auth.signOut()
@@ -116,12 +129,8 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     fun backup() {
         if (backupState is BackupState.Working) return
-        if (authUser == null) {
-            signIn()
-            return
-        }
         backupState = BackupState.Working("Backing up…")
-        viewModelScope.launch {
+        withAuth({ backupState = BackupState.Failed(it) }) {
             backupState = when (val r = c.cloudSync.upload()) {
                 is AppResult.Success -> {
                     lastBackupAt = r.data
@@ -134,19 +143,20 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Step 1: fetch the cloud snapshot for the confirmation dialog. */
     fun prepareRestore() {
+        if (backupState is BackupState.Working) return
         backupState = BackupState.Working("Fetching backup…")
-        viewModelScope.launch {
-            when (val r = c.cloudSync.download()) {
+        withAuth({ backupState = BackupState.Failed(it) }) {
+            backupState = when (val r = c.cloudSync.download()) {
                 is AppResult.Success -> {
                     val snapshot = r.data
                     if (snapshot == null) {
-                        backupState = BackupState.Failed("No backup found for this account")
+                        BackupState.Failed("No backup found for this account")
                     } else {
                         restorePreview = snapshot
-                        backupState = BackupState.Idle
+                        BackupState.Idle
                     }
                 }
-                is AppResult.Failure -> backupState = BackupState.Failed(r.error.message)
+                is AppResult.Failure -> BackupState.Failed(r.error.message)
             }
         }
     }

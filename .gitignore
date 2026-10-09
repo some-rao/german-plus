@@ -6,6 +6,9 @@ build/
 # Local config (contains SDK path)
 local.properties
 
+# Firebase — per-developer, never committed (docs/FIREBASE_SETUP.md)
+app/google-services.json
+
 # IDE
 .idea/
 *.iml
