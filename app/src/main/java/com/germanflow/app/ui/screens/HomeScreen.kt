@@ -41,6 +41,7 @@ import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
@@ -69,7 +70,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .pearlAtmosphere(),
         contentPadding = PaddingValues(
             top = spacing.lg,
             bottom = TabBarInset
@@ -296,7 +297,7 @@ private fun HomeSkeleton() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
+            .pearlAtmosphere()
             .verticalScroll(rememberScrollState())
             .padding(top = spacing.lg, bottom = TabBarInset),
         verticalArrangement = Arrangement.spacedBy(spacing.sm)

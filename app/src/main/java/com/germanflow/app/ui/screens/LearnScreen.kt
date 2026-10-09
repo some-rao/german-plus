@@ -39,6 +39,7 @@ import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
 import com.germanflow.app.ui.components.rememberTick
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 
 /**
@@ -57,7 +58,7 @@ fun LearnScreen(onOpenSection: (chapterId: String, sectionId: String) -> Unit) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .pearlAtmosphere(),
         contentPadding = PaddingValues(top = spacing.lg, bottom = TabBarInset),
         verticalArrangement = Arrangement.spacedBy(spacing.sm)
     ) {

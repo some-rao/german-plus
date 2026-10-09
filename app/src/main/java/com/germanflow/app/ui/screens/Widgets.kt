@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.germanflow.app.data.progress.Badge
 import com.germanflow.app.ui.components.iosPressScale
 import com.germanflow.app.ui.components.rememberTick
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 
 /** Bottom inset so tab-screen content clears the floating tab bar. */
@@ -507,6 +508,6 @@ fun ScreenBackground(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(IOS.colors.canvas)
+            .pearlAtmosphere()
     )
 }

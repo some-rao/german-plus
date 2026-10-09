@@ -51,6 +51,7 @@ import com.germanflow.app.ui.components.IOSGroupedList
 import com.germanflow.app.ui.components.IOSGroupedSurface
 import com.germanflow.app.ui.components.IOSRow
 import com.germanflow.app.ui.components.IOSRowDivider
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -98,7 +99,7 @@ fun ProfileScreen() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .pearlAtmosphere(),
         contentPadding = PaddingValues(top = spacing.lg, bottom = TabBarInset),
         verticalArrangement = Arrangement.spacedBy(spacing.xs)
     ) {

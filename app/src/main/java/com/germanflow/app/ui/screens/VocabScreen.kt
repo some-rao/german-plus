@@ -39,6 +39,7 @@ import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
 import com.germanflow.app.ui.navigation.NavSignals
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 import com.germanflow.app.data.srs.Rating
 
@@ -74,7 +75,7 @@ fun VocabScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
+            .pearlAtmosphere()
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -294,7 +295,7 @@ private fun ReviewSessionView(vm: VocabViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
+            .pearlAtmosphere()
     ) {
         DetailTopBar(
             title = "Daily review",

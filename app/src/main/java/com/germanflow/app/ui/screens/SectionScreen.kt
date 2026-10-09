@@ -34,6 +34,7 @@ import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 
 /**
@@ -56,7 +57,7 @@ fun SectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
+            .pearlAtmosphere()
     ) {
         when (ui) {
             SectionUi.Loading -> Box(

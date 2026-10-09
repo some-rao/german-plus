@@ -33,6 +33,7 @@ import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
+import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 
 /** Exam tab — one Goethe-style simulation per chapter. */
@@ -47,7 +48,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .pearlAtmosphere(),
         contentPadding = PaddingValues(top = spacing.lg, bottom = TabBarInset),
         verticalArrangement = Arrangement.spacedBy(spacing.sm)
     ) {
@@ -162,7 +163,7 @@ fun ExamSessionScreen(chapterId: String, onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
+            .pearlAtmosphere()
     ) {
         when (ui) {
             ExamSessionUi.Loading -> Box(

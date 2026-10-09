@@ -26,6 +26,7 @@ data class IOSSpacing(
     val radiusMd: Dp = 16.dp,
     val radiusLg: Dp = 20.dp,
     val radiusXl: Dp = 24.dp,
+    val radiusCard: Dp = 28.dp,  // floating glass cards (24-36px ultra-round)
     val pill: Dp = 999.dp,
 
     // Interaction (DESIGN.md §8 — Apple HIG)

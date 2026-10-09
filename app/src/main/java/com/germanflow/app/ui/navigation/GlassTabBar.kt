@@ -1,0 +1,210 @@
+package com.germanflow.app.ui.navigation
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.germanflow.app.ui.components.iosPressScale
+import com.germanflow.app.ui.components.rememberTick
+import com.germanflow.app.ui.glass.glassContentColor
+import com.germanflow.app.ui.glass.lightweightGlass
+import com.germanflow.app.ui.glass.liquidGlass
+import com.germanflow.app.ui.theme.IOS
+
+/**
+ * Floating bottom navigation — DESIGN.md §5 glass shell.
+ *
+ * Every item is a circular icon button floating on one liquid-glass capsule
+ * detached from the screen edges. The selected item alone expands into a
+ * wider capsule showing icon + label, so selection reads at a glance while
+ * the inactive items stay quiet. The width morph is the interaction: the
+ * old capsule fades its label and springs back to a circle while the new
+ * one springs open in the same frame.
+ */
+
+/** Capsule for the bar, circle-at-rest / capsule-when-expanded for items. */
+private val PillShape = RoundedCornerShape(percent = 50)
+
+private val BarElevation: Dp = 12.dp
+private val BarGutter: Dp = 16.dp
+private val BarBottomInset: Dp = 8.dp
+private val BarContentPadding: Dp = 6.dp
+
+private val TabHeight: Dp = 52.dp
+private val TabHorizontalPadding: Dp = 14.dp
+private val TabSpacing: Dp = 4.dp
+private val IconSize: Dp = 24.dp
+private val LabelGap: Dp = 8.dp
+
+/** Slightly bouncy so the morph feels alive without overshooting the text. */
+private val WidthSpring = spring<IntSize>(
+    dampingRatio = 0.85f,
+    stiffness = Spring.StiffnessMediumLow
+)
+
+private val IconSpring = spring<Float>(
+    dampingRatio = Spring.DampingRatioMediumBouncy,
+    stiffness = Spring.StiffnessMediumLow
+)
+
+private val Tab.icon: ImageVector
+    get() = when (this) {
+        Tab.HOME -> Icons.Rounded.Home
+        Tab.LEARN -> Icons.Rounded.MenuBook
+        Tab.VOCAB -> Icons.Rounded.Style
+        Tab.EXAM -> Icons.Rounded.Quiz
+        Tab.PROFILE -> Icons.Rounded.Person
+    }
+
+/**
+ * @param glass true when the liquid-glass chrome is active (API 31+, glass on,
+ * reduce-blur off) — selects glass surfaces over the solid fallback palette.
+ */
+@Composable
+fun GlassTabBar(
+    selectedTab: Tab,
+    onTabSelected: (Tab) -> Unit,
+    glass: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val tick = rememberTick()
+    val contentColor = if (glass) glassContentColor() else IOS.colors.textPrimary
+
+    Row(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = BarGutter)
+            .padding(bottom = BarBottomInset)
+            // Solid fallback carries its own depth; glass draws its shadow.
+            .then(if (glass) Modifier else Modifier.shadow(BarElevation, PillShape))
+            .then(
+                if (glass) Modifier
+                else Modifier.background(IOS.colors.cardElevated, PillShape)
+            )
+            .clip(PillShape)
+            .then(
+                if (glass) Modifier.liquidGlass(PillShape)
+                else Modifier.border(1.dp, IOS.colors.hairline, PillShape)
+            )
+            .padding(BarContentPadding),
+        horizontalArrangement = Arrangement.spacedBy(TabSpacing),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Tab.entries.forEach { tab ->
+            GlassTabItem(
+                tab = tab,
+                selected = tab == selectedTab,
+                contentColor = contentColor,
+                onClick = {
+                    if (tab != selectedTab) tick()
+                    onTabSelected(tab)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassTabItem(
+    tab: Tab,
+    selected: Boolean,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val tint = if (selected) contentColor else contentColor.copy(alpha = 0.65f)
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = IconSpring,
+        label = "glassTabIconScale"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LabelGap),
+        modifier = Modifier
+            .height(TabHeight)
+            // Rest width (14+24+14) equals [TabHeight], so an unselected item
+            // is a perfect circle; the label pushes it into a capsule.
+            .clip(PillShape)
+            .then(
+                if (selected) {
+                    Modifier.lightweightGlass(PillShape, fallbackColor = IOS.colors.fillTertiary)
+                } else {
+                    Modifier.background(contentColor.copy(alpha = 0.08f), PillShape)
+                }
+            )
+            .iosPressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .animateContentSize(WidthSpring)
+            .padding(horizontal = TabHorizontalPadding)
+    ) {
+        Icon(
+            imageVector = tab.icon,
+            // The visible label is already announced when selected.
+            contentDescription = if (selected) null else tab.label,
+            tint = tint,
+            modifier = Modifier
+                .size(IconSize)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(110))
+        ) {
+            Text(
+                text = tab.label,
+                style = IOS.typography.tinyLabel,
+                color = tint,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}

@@ -1,7 +1,6 @@
 package com.germanflow.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -64,23 +63,20 @@ fun IOSGroupedList(
 }
 
 /**
- * The group surface itself — rounded card with hairline, rows separated
- * by inset hairlines. First/last row corner-clipped automatically.
+ * The group surface itself — floating glass card (shared [floatingGlassCard]
+ * surface), rows separated by inset hairlines. First/last row
+ * corner-clipped automatically.
  */
 @Composable
 fun IOSGroupedSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-    val shape = RoundedCornerShape(spacing.radiusMd)
+    val shape = RoundedCornerShape(IOS.spacing.radiusCard)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(colors.cardElevated, shape)
-            .border(spacing.hairline, colors.hairline, shape)
+            .floatingGlassCard(shape)
     ) {
         content()
     }
