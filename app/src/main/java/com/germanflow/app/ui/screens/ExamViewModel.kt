@@ -10,10 +10,13 @@ import com.germanflow.app.core.Analytics
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
 import com.germanflow.app.data.content.ContentRepository
+import com.germanflow.app.data.content.models.Block
 import com.germanflow.app.data.content.models.ExamPaper
-import com.germanflow.app.data.content.models.ExamQuestion
+import com.germanflow.app.data.content.models.ExerciseBlock
 import com.germanflow.app.data.db.ExamAttemptEntity
 import com.germanflow.app.data.db.SavedConceptEntity
+import com.germanflow.app.data.progress.ExerciseAnswer
+import com.germanflow.app.data.progress.ExerciseGrader
 import com.germanflow.app.di.AppContainer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,13 +109,24 @@ sealed interface ExamSessionUi {
     data class Loaded(val paper: ExamPaper) : ExamSessionUi
 }
 
+/**
+ * Points-based result ([earned]/[total] are points, not question counts).
+ * `scorePercent` is still `earned * 100 / total`, so the pass comparison and
+ * the stored attempt are unchanged in meaning.
+ */
 data class ExamResult(
     val scorePercent: Int,
-    val correct: Int,
+    val earned: Int,
     val total: Int,
     val passed: Boolean
 )
 
+/**
+ * Exam runner. Schema v2: the paper is the same ordered block array as a
+ * section — reading passages are [Block]s too — and only EXERCISE blocks
+ * are scored. Answers are keyed by block id because exercise variants
+ * collect different shapes of answer.
+ */
 class ExamSessionViewModel(
     private val c: AppContainer,
     private val chapterId: String
@@ -122,9 +136,15 @@ class ExamSessionViewModel(
         private set
     var index by mutableIntStateOf(0)
         private set
-    /** Selected option per question (−1 unanswered). */
-    var answers by mutableStateOf<IntArray?>(null)
+
+    /** Per-block answers, keyed by block id. */
+    var answers by mutableStateOf<Map<String, ExerciseAnswer>>(emptyMap())
         private set
+
+    /** Blocks whose attempt has been committed and can show its result. */
+    var revealed by mutableStateOf(setOf<String>())
+        private set
+
     var result by mutableStateOf<ExamResult?>(null)
         private set
     var savedConcepts by mutableStateOf(setOf<String>())
@@ -147,7 +167,8 @@ class ExamSessionViewModel(
             }
             when (val r = ContentRepository.loadExam(c.appContext, chapterId, indexFile.examFile)) {
                 is AppResult.Success -> {
-                    answers = IntArray(r.data.questions.size) { -1 }
+                    answers = emptyMap()
+                    revealed = emptySet()
                     uiState = ExamSessionUi.Loaded(r.data)
                 }
                 is AppResult.Failure -> uiState = ExamSessionUi.Error(r.error.message)
@@ -164,33 +185,46 @@ class ExamSessionViewModel(
     val paper: ExamPaper?
         get() = (uiState as? ExamSessionUi.Loaded)?.paper
 
-    val currentQuestion: ExamQuestion?
-        get() = paper?.questions?.getOrNull(index)
+    val blocks: List<Block>
+        get() = paper?.blocks ?: emptyList()
+
+    val currentBlock: Block?
+        get() = blocks.getOrNull(index)
 
     val isLast: Boolean
-        get() = paper?.questions?.let { index >= it.lastIndex } ?: false
+        get() = index >= blocks.lastIndex
 
-    fun selectAnswer(optionIndex: Int) {
-        val qs = paper?.questions ?: return
-        if (index !in qs.indices) return
-        val a = answers ?: return
-        if (a[index] != -1) return
-        a[index] = optionIndex
-        answers = a.copyOf()
+    fun blockState(blockId: String): BlockState =
+        BlockState(answers[blockId], blockId in revealed)
+
+    fun setAnswer(blockId: String, value: ExerciseAnswer) {
+        if (blockId in revealed) return
+        answers = answers + (blockId to value)
     }
 
-    fun answeredCurrent(): Boolean = (answers?.getOrNull(index) ?: -1) >= 0
-
-    fun correctCount(): Int {
-        val qs = paper?.questions ?: return 0
-        val a = answers ?: return 0
-        return qs.indices.count { i -> a[i] == qs[i].correctIndex }
+    fun answer(blockId: String, value: ExerciseAnswer) {
+        if (blockId in revealed) return
+        answers = answers + (blockId to value)
+        revealed = revealed + blockId
     }
+
+    /** Whether the learner may move on: non-exercises always may. */
+    fun answeredCurrent(): Boolean {
+        val block = currentBlock ?: return true
+        if (block !is ExerciseBlock) return true
+        return block.id in revealed
+    }
+
+    /** Points earned so far, and the paper's total. */
+    fun earnedPoints(): Int =
+        blocks.filterIsInstance<ExerciseBlock>().sumOf { ExerciseGrader.earned(it, answers[it.id]) }
+
+    fun totalPoints(): Int =
+        blocks.filterIsInstance<ExerciseBlock>().sumOf { ExerciseGrader.total(it) }
 
     fun next() {
-        val qs = paper?.questions ?: return
-        if (index < qs.lastIndex) index++
-        else finish()
+        if (!answeredCurrent()) return
+        if (index < blocks.lastIndex) index++ else finish()
     }
 
     fun back() {
@@ -199,50 +233,55 @@ class ExamSessionViewModel(
 
     private fun finish() {
         if (result != null) return
-        val qs = paper?.questions ?: return
-        val correct = correctCount()
-        val score = correct * 100 / qs.size
+        val exercises = blocks.filterIsInstance<ExerciseBlock>()
+        val total = exercises.sumOf { ExerciseGrader.total(it) }
+        val earned = exercises.sumOf { ExerciseGrader.earned(it, answers[it.id]) }
+        val score = ExerciseGrader.percent(earned, total)
         val passPercent = paper?.passPercent ?: 70
-        val passed = score >= passPercent
-        result = ExamResult(score, correct, qs.size, passed)
+        result = ExamResult(score, earned, total, score >= passPercent)
 
         if (!attemptLogged) {
             attemptLogged = true
+            // Stored columns are question counts, so report the count of
+            // fully-answered exercises rather than partial points.
+            val complete = exercises.count {
+                ExerciseGrader.earned(it, answers[it.id]) == ExerciseGrader.total(it)
+            }
             viewModelScope.launch {
                 c.progress.saveExamAttempt(
                     chapterId = chapterId,
                     scorePercent = score,
                     passPercent = passPercent,
-                    questionsTotal = qs.size,
-                    questionsCorrect = correct
+                    questionsTotal = exercises.size,
+                    questionsCorrect = complete
                 )
                 Analytics.log(
                     Analytics.EXAM_TAKEN,
                     "chapter" to chapterId,
                     "score" to score,
-                    "passed" to passed
+                    "passed" to result!!.passed
                 )
             }
         }
     }
 
     fun retake() {
-        val qs = paper?.questions ?: return
-        answers = IntArray(qs.size) { -1 }
+        answers = emptyMap()
+        revealed = emptySet()
         index = 0
         result = null
         attemptLogged = false
     }
 
-    fun toggleConcept(question: ExamQuestion) {
-        val concept = question.concept ?: return
-        val key = "$chapterId:${question.id}"
+    fun toggleConcept(block: ExerciseBlock) {
+        val concept = block.concept ?: return
+        val key = "$chapterId:${block.id}"
         viewModelScope.launch {
             val entity = SavedConceptEntity(
                 conceptKey = key,
                 chapterId = chapterId,
-                questionId = question.id,
-                topic = question.topic,
+                questionId = block.id,
+                topic = block.topic,
                 title = concept.title,
                 rule = concept.rule,
                 exampleGerman = concept.exampleGerman,
@@ -256,7 +295,7 @@ class ExamSessionViewModel(
                         Analytics.log(
                             Analytics.CONCEPT_SAVED,
                             "chapter" to chapterId,
-                            "topic" to question.topic
+                            "topic" to block.topic
                         )
                     }
                 }

@@ -9,21 +9,15 @@ import com.germanflow.app.core.Analytics
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
 import com.germanflow.app.data.content.ContentRepository
+import com.germanflow.app.data.content.models.Block
+import com.germanflow.app.data.content.models.ExerciseBlock
 import com.germanflow.app.data.content.models.Section
 import com.germanflow.app.data.content.models.VocabBank
+import com.germanflow.app.data.progress.ExerciseAnswer
+import com.germanflow.app.data.progress.ExerciseGrader
 import com.germanflow.app.di.AppContainer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-/** Ordered learning steps inside one section runner session. */
-sealed interface Step {
-    data object Core : Step
-    data object Grammar : Step
-    data class Pattern(val index: Int) : Step
-    data object Writing : Step
-    data class Practice(val index: Int) : Step
-    data object Done : Step
-}
 
 sealed interface SectionUi {
     data object Loading : SectionUi
@@ -31,16 +25,27 @@ sealed interface SectionUi {
     data class Loaded(
         val section: Section,
         val vocab: VocabBank?,
-        val steps: List<Step>,
         val estimatedMin: Int,
         val wasDone: Boolean
     ) : SectionUi
 }
 
+/** Answer + reveal state for a single block, handed to its renderer. */
+data class BlockState(
+    val answer: ExerciseAnswer? = null,
+    val revealed: Boolean = false
+)
+
 /**
- * Section runner state machine: core pages → grammar → patterns →
- * writing → practice → done. The step position is persisted as
- * "pagesRead" so Learn resumes where the user stopped.
+ * Section runner state machine.
+ *
+ * Schema v2: a section is an ordered list of typed blocks, and the array
+ * order *is* the walk order — the app no longer imposes a shape on the
+ * lesson. `stepIndex` is an index into `blocks`, with one extra stop at
+ * the end for the completion card.
+ *
+ * `pagesRead` is persisted as that index, so Learn resumes where the
+ * learner stopped exactly as before.
  */
 class SectionViewModel(
     private val c: AppContainer,
@@ -52,12 +57,15 @@ class SectionViewModel(
         private set
     var stepIndex by mutableStateOf(0)
         private set
-    /** Selected option per practice question (−1 = unanswered). */
-    var practiceAnswers by mutableStateOf<IntArray?>(null)
+
+    /** Per-block exercise answers, keyed by block id. */
+    var answers by mutableStateOf<Map<String, ExerciseAnswer>>(emptyMap())
         private set
-    /** Whether the current practice question shows its explanation. */
-    var practiceRevealed by mutableStateOf(false)
+
+    /** Blocks whose attempt has been committed and can show its result. */
+    var revealed by mutableStateOf(setOf<String>())
         private set
+
     var finished by mutableStateOf(false)
         private set
 
@@ -89,22 +97,15 @@ class SectionViewModel(
                 .find { it.sectionId == sectionId }
             wasDone = progress?.status == "DONE"
 
-            val steps = buildList {
-                if (section.corePages.isNotEmpty()) add(Step.Core)
-                section.grammar?.let { add(Step.Grammar) }
-                section.patterns.forEachIndexed { i, _ -> add(Step.Pattern(i)) }
-                section.writing?.let { add(Step.Writing) }
-                section.practice.forEachIndexed { i, _ -> add(Step.Practice(i)) }
-                add(Step.Done)
-            }
-            practiceAnswers = IntArray(section.practice.size) { -1 }
+            answers = emptyMap()
+            revealed = emptySet()
 
             // Resume: stored position, unless the section is already done
-            // (revisits start from the top) or there are no steps.
+            // (revisits start from the top).
             val stored = progress?.pagesRead ?: 0
-            stepIndex = if (wasDone) 0 else stored.coerceIn(0, steps.lastIndex)
+            stepIndex = if (wasDone) 0 else stored.coerceIn(0, section.blocks.size)
 
-            uiState = SectionUi.Loaded(section, vocab, steps, estimatedMin, wasDone)
+            uiState = SectionUi.Loaded(section, vocab, estimatedMin, wasDone)
         }
     }
 
@@ -115,11 +116,25 @@ class SectionViewModel(
 
     fun retry() = load()
 
+    // ── Navigation ──────────────────────────────────────────────
+
+    val section: Section?
+        get() = (uiState as? SectionUi.Loaded)?.section
+
+    /** Blocks plus the terminal summary — the denominator for progress. */
+    val totalSteps: Int
+        get() = (section?.blocks?.size ?: 0) + 1
+
+    /** The block under the cursor, or null on the summary stop. */
+    val currentBlock: Block?
+        get() = section?.blocks?.getOrNull(stepIndex)
+
+    val atDone: Boolean
+        get() = stepIndex >= totalSteps - 1
+
     fun goNext() {
-        val loaded = uiState as? SectionUi.Loaded ?: return
-        if (stepIndex < loaded.steps.lastIndex) {
+        if (stepIndex < totalSteps - 1) {
             stepIndex++
-            practiceRevealed = false
             persistPosition()
         }
     }
@@ -127,7 +142,6 @@ class SectionViewModel(
     fun goBack() {
         if (stepIndex > 0) {
             stepIndex--
-            practiceRevealed = false
             persistPosition()
         }
     }
@@ -138,23 +152,34 @@ class SectionViewModel(
         }
     }
 
-    fun selectPracticeAnswer(questionIndex: Int, optionIndex: Int) {
-        val answers = practiceAnswers ?: return
-        if (questionIndex !in answers.indices || answers[questionIndex] != -1) return
-        answers[questionIndex] = optionIndex
-        practiceAnswers = answers.copyOf()
-        practiceRevealed = true
+    // ── Exercise answers ─────────────────────────────────────────
+
+    fun blockState(blockId: String): BlockState =
+        BlockState(answers[blockId], blockId in revealed)
+
+    /** Record a value without locking it in — used while filling or matching. */
+    fun setAnswer(blockId: String, value: ExerciseAnswer) {
+        if (blockId in revealed) return
+        answers = answers + (blockId to value)
     }
 
-    /** correct/total across answered questions, as a percentage. */
+    /** Commit an answer for one block and reveal its result. */
+    fun answer(blockId: String, value: ExerciseAnswer) {
+        if (blockId in revealed) return
+        answers = answers + (blockId to value)
+        revealed = revealed + blockId
+    }
+
+    /** REORDER reports completion without a comparable value. */
+    fun markSolved(blockId: String) = answer(blockId, ExerciseAnswer.Solved)
+
+    /** Earned/total points across every EXERCISE block, as a percentage. */
     fun practicePercent(): Int {
-        val loaded = uiState as? SectionUi.Loaded ?: return 0
-        val questions = loaded.section.practice
-        val answers = practiceAnswers ?: return 0
-        val answered = answers.count { it >= 0 }
-        if (answered == 0) return 0
-        val correct = questions.indices.count { i -> answers[i] == questions[i].correctIndex }
-        return correct * 100 / questions.size
+        val blocks = section?.blocks?.filterIsInstance<ExerciseBlock>() ?: return 0
+        val total = blocks.sumOf { ExerciseGrader.total(it) }
+        if (total == 0) return 0
+        val earned = blocks.sumOf { ExerciseGrader.earned(it, answers[it.id]) }
+        return ExerciseGrader.percent(earned, total)
     }
 
     /**

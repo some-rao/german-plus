@@ -1,9 +1,12 @@
-# GermanFlow Curriculum Data
+# German+ Curriculum Data
 
-Public content repository for the GermanFlow Android app.
+Public content repository for the German+ Android app.
 **PR → CI validation → maintainer review → merge = live on users' phones.**
 
-## Layout (flat, paths in `manifest.json` are relative to repo root)
+The app downloads this repo raw from `main` and layers it over the content
+bundled in the APK. Nothing here is ever stored in Firebase.
+
+## Layout (flat — paths in `manifest.json` are relative to repo root)
 
 ```
 manifest.json                  ← entry point: chapters[] + versions + remoteBaseUrl
@@ -14,6 +17,13 @@ chapter_01/
   s3_aussprache.json
   vocab.json                   ← full Stimmung-style word cards
   exam.json                    ← Goethe-style questions + saveable concepts
+chapter_02/
+  index.json
+  s1_zeit.json
+  s2_essen.json
+  s3_zahlen.json
+  vocab.json
+  exam.json
 tools/validate.py              ← schema validator (CI runs this)
 .github/workflows/validate.yml ← PR gate
 ```
@@ -50,7 +60,7 @@ python3 tools/validate.py --root .
 
 ## Authoring workflow
 
-1. Branch off `main`: `git checkout -b content/chapter-02-s1`
+1. Branch off `main`: `git checkout -b content/chapter-03-s1`
 2. Copy `chapter_01/` as the structural template.
 3. Edit JSON, run `validate.py` locally.
 4. Open a PR — CI validates, maintainer reviews, merge to publish.

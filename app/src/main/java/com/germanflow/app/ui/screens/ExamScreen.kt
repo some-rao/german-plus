@@ -104,7 +104,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
                                 )
                                 Text(
                                     text = buildString {
-                                        append("${card.paper.questions.size} questions")
+                                        append("${card.paper.exercises.size} questions")
                                         append(" · ${card.paper.timeLimitMin} min")
                                         append(" · pass ${card.paper.passPercent}%")
                                     },
@@ -224,10 +224,11 @@ private fun ExamSessionContent(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
-    val question = paper.questions.getOrNull(vm.index) ?: return
+    val block = vm.currentBlock ?: return
     val answered = vm.answeredCurrent()
-    val selected = vm.answers?.getOrNull(vm.index) ?: -1
-    val conceptKey = "${paper.chapterId}:${question.id}"
+    val state = vm.blockState(block.id)
+    val exercise = block as? com.germanflow.app.data.content.models.ExerciseBlock
+    val conceptKey = "${paper.chapterId}:${block.id}"
     val isSaved = conceptKey in vm.savedConcepts
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -236,13 +237,13 @@ private fun ExamSessionContent(
             onBack = onBack,
             trailing = {
                 Text(
-                    text = "${vm.index + 1} / ${paper.questions.size}",
+                    text = "${vm.index + 1} / ${paper.blocks.size}",
                     style = IOS.typography.footnote,
                     color = colors.textTertiary
                 )
             }
         )
-        SegmentedProgress(current = vm.index, total = paper.questions.size)
+        SegmentedProgress(current = vm.index, total = paper.blocks.size)
 
         Column(
             modifier = Modifier
@@ -250,102 +251,89 @@ private fun ExamSessionContent(
                 .padding(horizontal = spacing.gutter),
             verticalArrangement = Arrangement.spacedBy(spacing.md)
         ) {
-            if (question.topic.isNotBlank()) {
-                PillChip(text = question.topic, tint = colors.accentIndigo)
+            if (exercise?.topic?.isNotBlank() == true) {
+                PillChip(text = exercise.topic, tint = colors.accentIndigo)
             }
-            if (question.passage.isNotBlank()) {
+            if (exercise?.passage?.isNotBlank() == true) {
                 IOSCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = question.passage,
+                        text = exercise.passage,
                         style = IOS.typography.body,
                         color = colors.textPrimary
                     )
                 }
             }
-            Text(
-                text = question.prompt,
-                style = IOS.typography.title,
-                color = colors.textPrimary,
-                fontWeight = FontWeight.SemiBold
+
+            BlockContent(
+                block = block,
+                state = state,
+                onSet = { vm.setAnswer(block.id, it) },
+                onCommit = { vm.answer(block.id, it) }
             )
-            question.options.forEachIndexed { i, option ->
-                val state = when {
-                    !answered && i == selected -> OptionState.SELECTED
-                    answered && i == question.correctIndex -> OptionState.CORRECT
-                    answered && i == selected -> OptionState.WRONG
-                    answered -> OptionState.DIMMED
-                    else -> OptionState.IDLE
+
+            if (answered) {
+                exercise?.explanationEnglish?.takeIf { it.isNotBlank() }?.let { explanation ->
+                    IOSCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = explanation,
+                            style = IOS.typography.footnote,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
-                OptionCard(
-                    text = option,
-                    state = state,
-                    index = i,
-                    onClick = { vm.selectAnswer(i) }
-                )
-            }
 
-            if (answered && question.explanationEnglish.isNotBlank()) {
-                IOSCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = question.explanationEnglish,
-                        style = IOS.typography.footnote,
-                        color = colors.textSecondary
-                    )
-
-                    question.concept?.let { concept ->
-                        Spacer(Modifier.height(spacing.sm))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(spacing.radiusSm))
-                                .background(colors.accentIndigo.copy(alpha = 0.08f), RoundedCornerShape(spacing.radiusSm))
-                                .padding(spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(spacing.xxs)
-                        ) {
+                exercise?.concept?.let { concept ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(spacing.radiusSm))
+                            .background(colors.accentIndigo.copy(alpha = 0.08f), RoundedCornerShape(spacing.radiusSm))
+                            .padding(spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs)
+                    ) {
+                        Text(
+                            text = concept.title,
+                            style = IOS.typography.footnote,
+                            color = colors.accentIndigo,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = concept.rule,
+                            style = IOS.typography.footnote,
+                            color = colors.textPrimary
+                        )
+                        if (concept.exampleGerman.isNotBlank()) {
                             Text(
-                                text = concept.title,
-                                style = IOS.typography.footnote,
-                                color = colors.accentIndigo,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = concept.rule,
-                                style = IOS.typography.footnote,
-                                color = colors.textPrimary
-                            )
-                            if (concept.exampleGerman.isNotBlank()) {
-                                Text(
-                                    text = concept.exampleGerman,
-                                    style = IOS.typography.caption,
-                                    color = colors.textSecondary
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(spacing.xs))
-                        val tick = com.germanflow.app.ui.components.rememberTick()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(spacing.radiusSm))
-                                .background(
-                                    if (isSaved) colors.accentPrimary.copy(alpha = 0.12f)
-                                    else colors.fillTertiary,
-                                    RoundedCornerShape(spacing.radiusSm)
-                                )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { tick(); vm.toggleConcept(question) }
-                                .padding(spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isSaved) "✓ Saved to concept book" else "Save this concept",
-                                style = IOS.typography.footnote,
-                                color = if (isSaved) colors.accentPrimary else colors.accentBlue,
-                                fontWeight = FontWeight.SemiBold
+                                text = concept.exampleGerman,
+                                style = IOS.typography.caption,
+                                color = colors.textSecondary
                             )
                         }
+                    }
+                    Spacer(Modifier.height(spacing.xs))
+                    val tick = com.germanflow.app.ui.components.rememberTick()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(spacing.radiusSm))
+                            .background(
+                                if (isSaved) colors.accentPrimary.copy(alpha = 0.12f)
+                                else colors.fillTertiary,
+                                RoundedCornerShape(spacing.radiusSm)
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { tick(); vm.toggleConcept(exercise) }
+                            .padding(spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isSaved) "✓ Saved to concept book" else "Save this concept",
+                            style = IOS.typography.footnote,
+                            color = if (isSaved) colors.accentPrimary else colors.accentBlue,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -415,7 +403,7 @@ private fun ExamResultView(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "${result.correct} of ${result.total} correct · pass mark ${paper.passPercent}%",
+            text = "${result.earned} of ${result.total} points · pass mark ${paper.passPercent}%",
             style = IOS.typography.subheadline,
             color = colors.textSecondary
         )

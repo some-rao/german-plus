@@ -1,7 +1,6 @@
 package com.germanflow.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,29 +16,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.germanflow.app.data.content.models.CorePage
-import com.germanflow.app.data.content.models.PageKind
+import com.germanflow.app.data.content.models.ExerciseBlock
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
-import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.theme.IOS
 
 /**
- * The section runner — one pushed full-screen flow per section:
- * core pages → grammar → patterns → writing → practice → done.
+ * The section runner — one pushed full-screen flow per section.
+ *
+ * Schema v2: the section is an ordered list of typed blocks and the array
+ * order *is* the walk order, so this screen holds no opinion about what a
+ * lesson contains. [BlockContent] turns each block into UI; blocks the
+ * build does not recognise are skipped rather than crashing the lesson.
  */
 @Composable
 fun SectionScreen(
@@ -108,13 +106,18 @@ private fun LoadedRunner(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
-    val steps = ui.steps
-    val step = steps.getOrNull(vm.stepIndex) ?: Step.Done
-    var corePage by rememberSaveable(ui.section.id, steps.size) { mutableIntStateOf(0) }
+    val section = ui.section
+    val block = section.blocks.getOrNull(vm.stepIndex)
+    val exercises = remember(section.blocks) { section.blocks.filterIsInstance<ExerciseBlock>() }
+    val exerciseIndex = block?.let { b -> exercises.indexOfFirst { it.id == b.id } } ?: -1
+    val state = block?.let { vm.blockState(it.id) } ?: BlockState()
+    val isUnrevealedChoice = block is ExerciseBlock &&
+        block.variant.equals("MULTIPLE_CHOICE", ignoreCase = true) &&
+        !state.revealed
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailTopBar(
-            title = ui.section.title,
+            title = section.title,
             onBack = onBack,
             trailing = {
                 Text(
@@ -124,7 +127,7 @@ private fun LoadedRunner(
                 )
             }
         )
-        SegmentedProgress(current = vm.stepIndex, total = steps.size)
+        SegmentedProgress(current = vm.stepIndex, total = vm.totalSteps)
 
         Column(
             modifier = Modifier
@@ -134,48 +137,21 @@ private fun LoadedRunner(
             verticalArrangement = Arrangement.spacedBy(spacing.md)
         ) {
             Spacer(Modifier.height(spacing.xs))
-            when (step) {
-                Step.Core -> {
-                    val pages = ui.section.corePages
-                    val page = pages.getOrNull(corePage) ?: return@Column
-                    CorePageContent(page)
-                }
-
-                Step.Grammar -> ui.section.grammar?.let { GrammarContent(it) }
-
-                is Step.Pattern -> ui.section.patterns.getOrNull(step.index)?.let { PatternContent(it) }
-
-                Step.Writing -> ui.section.writing?.let { w ->
-                    IOSCard {
-                        Text("Writing", style = IOS.typography.footnote, color = colors.textSecondary)
-                        Text(
-                            text = w.promptEnglish,
-                            style = IOS.typography.body,
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = spacing.xs)
-                        )
-                        Spacer(Modifier.height(spacing.md))
-                        SentenceBuilder(solution = w.solutionWords, wordPool = w.wordPool)
-                    }
-                }
-
-                is Step.Practice -> {
-                    val question = ui.section.practice.getOrNull(step.index) ?: return@Column
-                    PracticeContent(
-                        question = question,
-                        number = step.index + 1,
-                        total = ui.section.practice.size,
-                        selected = vm.practiceAnswers?.getOrNull(step.index) ?: -1,
-                        revealed = vm.practiceRevealed,
-                        onSelect = { vm.selectPracticeAnswer(step.index, it) }
-                    )
-                }
-
-                Step.Done -> DoneContent(
+            if (block != null) {
+                BlockContent(
+                    block = block,
+                    state = state,
+                    onSet = { vm.setAnswer(block.id, it) },
+                    onCommit = { vm.answer(block.id, it) },
+                    vocab = ui.vocab,
+                    exerciseNumber = exerciseIndex + 1,
+                    exerciseTotal = exercises.size
+                )
+            } else {
+                DoneContent(
                     practicePercent = vm.practicePercent(),
                     wasDone = ui.wasDone,
-                    wordCount = ui.vocab?.words?.count { card -> ui.section.id in card.sectionIds } ?: 0
+                    wordCount = ui.vocab?.words?.count { card -> section.id in card.sectionIds } ?: 0
                 )
             }
             Spacer(Modifier.height(spacing.lg))
@@ -189,269 +165,24 @@ private fun LoadedRunner(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val atStart = vm.stepIndex == 0 && corePage == 0
-            if (!atStart) {
+            if (vm.stepIndex > 0) {
                 IOSButton(
                     text = "Back",
-                    onClick = {
-                        if (step == Step.Core && corePage > 0) corePage-- else vm.goBack()
-                    },
+                    onClick = vm::goBack,
                     variant = IOSButtonVariant.GHOST
                 )
             }
             IOSButton(
                 text = when {
-                    step == Step.Done -> "Finish"
-                    step == Step.Core && corePage < ui.section.corePages.lastIndex -> "Continue"
-                    step is Step.Practice && !vm.practiceRevealed -> "Answer"
+                    vm.atDone -> "Finish"
+                    isUnrevealedChoice -> "Answer"
                     else -> "Continue"
                 },
-                enabled = step !is Step.Practice || vm.practiceRevealed,
+                enabled = !isUnrevealedChoice,
                 onClick = {
-                    when {
-                        step == Step.Core && corePage < ui.section.corePages.lastIndex -> corePage++
-                        step == Step.Done -> vm.finish(onFinished)
-                        else -> vm.goNext()
-                    }
+                    if (vm.atDone) vm.finish(onFinished) else vm.goNext()
                 },
                 modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun CorePageContent(page: CorePage) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(pageKindTint(page.kind).copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = pageKindGlyph(page.kind), style = IOS.typography.title)
-        }
-        Column {
-            Text(
-                text = page.kind.name.lowercase().replaceFirstChar { it.uppercase() },
-                style = IOS.typography.caption,
-                color = colors.textTertiary
-            )
-            Text(
-                text = page.headline,
-                style = IOS.typography.headline,
-                color = colors.textPrimary,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-
-    if (page.bodyEnglish.isNotBlank()) {
-        Text(text = page.bodyEnglish, style = IOS.typography.body, color = colors.textPrimary)
-    }
-
-    if (page.bodyGerman.isNotBlank()) {
-        IOSCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = page.bodyGerman,
-                style = IOS.typography.title,
-                color = colors.accentIndigo,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-
-    if (page.vocabHighlight.isNotEmpty()) {
-        IOSCard(modifier = Modifier.fillMaxWidth()) {
-            page.vocabHighlight.forEach { pair ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = spacing.xs),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = pair.german,
-                        style = IOS.typography.body,
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Text(
-                        text = pair.english,
-                        style = IOS.typography.body,
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.padding(start = spacing.md)
-                    )
-                }
-            }
-        }
-    }
-
-    page.culturalTip?.let { tip ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(spacing.radiusMd))
-                .background(colors.accentAmber.copy(alpha = 0.10f), RoundedCornerShape(spacing.radiusMd))
-                .padding(spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
-        ) {
-            Text(text = "💡", style = IOS.typography.body)
-            Text(
-                text = tip,
-                style = IOS.typography.footnote,
-                color = colors.textSecondary
-            )
-        }
-    }
-}
-
-@Composable
-private fun GrammarContent(grammar: com.germanflow.app.data.content.models.GrammarModule) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-
-    Text(
-        text = grammar.ruleHeadline,
-        style = IOS.typography.headline,
-        color = colors.textPrimary,
-        fontWeight = FontWeight.Bold
-    )
-    Text(text = grammar.explanationEnglish, style = IOS.typography.body, color = colors.textPrimary)
-
-    if (grammar.englishBridge.isNotBlank()) {
-        CalloutBox(
-            text = grammar.englishBridge,
-            background = colors.accentIndigo.copy(alpha = 0.10f),
-            label = "English bridge"
-        )
-    }
-    if (grammar.commonMistake.isNotBlank()) {
-        CalloutBox(
-            text = grammar.commonMistake,
-            background = colors.accentDestructive.copy(alpha = 0.10f),
-            label = "Common mistake"
-        )
-    }
-
-    IOSCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = grammar.targetSentenceGerman,
-            style = IOS.typography.title,
-            color = colors.accentPrimary,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = grammar.targetSentenceEnglish,
-            style = IOS.typography.footnote,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(top = spacing.xxs)
-        )
-        grammar.builder?.let { builder ->
-            Spacer(Modifier.height(spacing.md))
-            SentenceBuilder(
-                solution = builder.solutionWords,
-                wordPool = builder.wordPool,
-                prefix = builder.fixedPrefix
-            )
-        }
-    }
-}
-
-@Composable
-private fun PatternContent(pattern: com.germanflow.app.data.content.models.PatternModule) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-
-    Text(
-        text = pattern.title,
-        style = IOS.typography.headline,
-        color = colors.textPrimary,
-        fontWeight = FontWeight.Bold
-    )
-    IOSCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = pattern.formula,
-            style = IOS.typography.title,
-            color = colors.accentBlue,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (pattern.explanationEnglish.isNotBlank()) {
-            Text(
-                text = pattern.explanationEnglish,
-                style = IOS.typography.footnote,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(top = spacing.xs)
-            )
-        }
-    }
-    pattern.examples.forEach { example ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = example.german, style = IOS.typography.body, color = colors.textPrimary, fontWeight = FontWeight.Medium)
-                Text(text = example.english, style = IOS.typography.footnote, color = colors.textSecondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PracticeContent(
-    question: com.germanflow.app.data.content.models.PracticeQuestion,
-    number: Int,
-    total: Int,
-    selected: Int,
-    revealed: Boolean,
-    onSelect: (Int) -> Unit
-) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-
-    Text(
-        text = "Question $number of $total",
-        style = IOS.typography.footnote,
-        color = colors.textTertiary
-    )
-    Text(
-        text = question.prompt,
-        style = IOS.typography.title,
-        color = colors.textPrimary,
-        fontWeight = FontWeight.SemiBold
-    )
-    question.options.forEachIndexed { i, option ->
-        val state = when {
-            !revealed && i == selected -> OptionState.SELECTED
-            revealed && i == question.correctIndex -> OptionState.CORRECT
-            revealed && i == selected -> OptionState.WRONG
-            revealed -> OptionState.DIMMED
-            else -> OptionState.IDLE
-        }
-        OptionCard(text = option, state = state, index = i, onClick = { onSelect(i) })
-    }
-    if (revealed && question.explanationEnglish.isNotBlank()) {
-        IOSCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (selected == question.correctIndex) "Correct" else "Not quite",
-                style = IOS.typography.footnote,
-                color = if (selected == question.correctIndex) colors.accentPrimary else colors.accentDestructive,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = question.explanationEnglish,
-                style = IOS.typography.body,
-                color = colors.textPrimary,
-                modifier = Modifier.padding(top = spacing.xxs)
             )
         }
     }
@@ -500,37 +231,3 @@ private fun DoneContent(practicePercent: Int, wasDone: Boolean, wordCount: Int) 
         }
     }
 }
-
-@Composable
-private fun CalloutBox(text: String, background: androidx.compose.ui.graphics.Color, label: String) {
-    val colors = IOS.colors
-    val spacing = IOS.spacing
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(spacing.radiusMd))
-            .background(background, RoundedCornerShape(spacing.radiusMd))
-            .padding(spacing.md),
-        verticalArrangement = Arrangement.spacedBy(spacing.xxs)
-    ) {
-        Text(text = label.uppercase(), style = IOS.typography.tinyLabel, color = colors.textSecondary)
-        Text(text = text, style = IOS.typography.footnote, color = colors.textPrimary)
-    }
-}
-
-private fun pageKindGlyph(kind: PageKind): String = when (kind) {
-    PageKind.DIALOGUE -> "💬"
-    PageKind.GRAMMAR -> "📐"
-    PageKind.VOCAB -> "🔤"
-    PageKind.PRONUNCIATION -> "🔊"
-    PageKind.PATTERN -> "🧩"
-    PageKind.CULTURE -> "🏛"
-}
-
-private fun pageKindTint(kind: PageKind): androidx.compose.ui.graphics.Color =
-    when (kind) {
-        PageKind.GRAMMAR, PageKind.PATTERN -> androidx.compose.ui.graphics.Color(0xFF5856D6)
-        PageKind.PRONUNCIATION -> androidx.compose.ui.graphics.Color(0xFFFF9500)
-        PageKind.CULTURE, PageKind.DIALOGUE -> androidx.compose.ui.graphics.Color(0xFF007AFF)
-        PageKind.VOCAB -> androidx.compose.ui.graphics.Color(0xFF007A5A)
-    }

@@ -1,14 +1,14 @@
 name: Validate curriculum
 
-# Drop this workflow (and validate.py) into the public curriculum-data
-# repo. Every PR gets automatic schema validation; only green PRs can
-# merge (enable branch protection on main).
+# Every PR gets automatic schema validation; only green PRs can merge
+# (enable branch protection on main → require status check "validate").
 
 on:
   pull_request:
-    paths: ["curriculum/**", "manifest.json"]
+    paths: ["chapter_*/**", "manifest.json", "tools/**"]
   push:
     branches: [main]
+    paths: ["chapter_*/**", "manifest.json", "tools/**"]
 
 jobs:
   validate:

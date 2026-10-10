@@ -1,22 +1,55 @@
 package com.germanflow.app.data.content.models
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * The split curriculum schema (v1) — see curriculum-data repo README.
+ * The split curriculum schema (v2) — see curriculum-data repo README.
  *
  * manifest.json            → chapters[] (index files + versions)
  * chapter_NN/index.json    → sections[] + vocab/exam file refs
- * chapter_NN/sN_*.json     → corePages + grammar + patterns + writing + practice
+ * chapter_NN/sN_*.json     → blocks[]   (an ordered list of typed content blocks)
  * chapter_NN/vocab.json    → full Stimmung-style word cards
- * chapter_NN/exam.json     → Goethe simulation + saveable concepts
+ * chapter_NN/exam.json     → blocks[]   (Goethe simulation + saveable concepts)
  *
- * Every file carries schemaVersion so a future format bump degrades
- * gracefully (app skips the file) instead of crashing on old clients.
+ * ## Blocks (v2)
+ *
+ * A section is no longer a fixed set of named slots — it is **one ordered
+ * array** whose order *is* the screen order. Each element declares a family
+ * in `type` and a flavour in `variant`:
+ *
+ * ```json
+ * { "type": "NOTE", "variant": "CULTURE", "id": "b2", "title": "…", "bodyEnglish": "…" }
+ * ```
+ *
+ * - Array order drives UI order (author reorders blocks = lesson reorders).
+ * - A family may repeat any number of times (two NOTEs = two pages).
+ * - `variant` is a plain string, so adding a *flavour* is a JSON edit only;
+ *   adding a *family* needs a renderer, hence a schemaVersion bump.
+ *
+ * Forward compatibility: an unrecognised `type` decodes to [UnknownBlock]
+ * and the renderer skips it instead of crashing. This is the same
+ * degrade-gracefully rule that [SUPPORTED_SCHEMA_VERSION] applies to files.
+ *
+ * v1 → v2: the five fixed slots (`corePages`/`grammar`/`patterns`/
+ * `writing`/`practice`) were replaced by `blocks`. A v1 file therefore
+ * parses to an empty block array, so content and app must ship together.
  */
 
 /** Highest schema version this build understands. */
-const val SUPPORTED_SCHEMA_VERSION = 1
+const val SUPPORTED_SCHEMA_VERSION = 2
 
 @Serializable
 data class Manifest(
@@ -60,33 +93,289 @@ data class SectionRef(
     val estimatedMin: Int = 8
 )
 
-/** One section = one module bundle (Core Learning + all practice modules). */
+/** One section = one ordered list of content blocks. */
 @Serializable
 data class Section(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
     val id: String,
     val title: String,
-    val corePages: List<CorePage> = emptyList(),
-    val grammar: GrammarModule? = null,
-    val patterns: List<PatternModule> = emptyList(),
-    val writing: WritingModule? = null,
-    val practice: List<PracticeQuestion> = emptyList()
+    val blocks: List<Block> = emptyList()
 )
 
-/** A single read-only page in the swipeable Core Learning sequence. */
+// ── Block system ──────────────────────────────────────────────────
+
+/**
+ * A single content block. Sealed, so the renderer's `when` is
+ * compiler-checked; [type]/[variant] mirror what is in the JSON.
+ *
+ * Deserialization goes through [BlockSerializer], not the generated
+ * sealed serializer, so an unknown family degrades to [UnknownBlock].
+ */
+@Serializable(with = BlockSerializer::class)
+sealed interface Block {
+    /** Unique within its file — also keys per-block answer state. */
+    val id: String
+    /** Family discriminator as written in JSON, e.g. `"NOTE"`. */
+    val type: String
+    /** Flavour within the family, e.g. `"CULTURE"`. Free-form by design. */
+    val variant: String
+}
+
+/** Families. Adding one is a schema change (needs a renderer); adding a variant is not. */
+object BlockType {
+    const val NOTE = "NOTE"
+    const val LESSON_PAGE = "LESSON_PAGE"
+    const val EXAMPLES = "EXAMPLES"
+    const val GRAMMAR = "GRAMMAR"
+    const val PATTERN = "PATTERN"
+    const val BREAKDOWN = "BREAKDOWN"
+    const val VOCAB = "VOCAB"
+    const val EXERCISE = "EXERCISE"
+    const val WRITING = "WRITING"
+    const val SUMMARY = "SUMMARY"
+}
+
+/**
+ * A block whose `type` this build does not know. Never rendered — it only
+ * exists so one forward-looking author field cannot blank a whole lesson.
+ */
 @Serializable
-data class CorePage(
-    val id: String,
-    val kind: PageKind,
-    val headline: String,
+data class UnknownBlock(
+    override val id: String = "",
+    override val type: String = "?",
+    override val variant: String = "",
+    val reason: String = ""
+) : Block
+
+/** NOTE — one callout. `variant` picks the styling: TIP | USAGE | CULTURE | MISTAKE. */
+@Serializable
+data class NoteBlock(
+    override val id: String = "",
+    override val variant: String = "TIP",
+    val title: String = "",
+    val bodyEnglish: String = "",
+    val bodyGerman: String = ""
+) : Block {
+    override val type: String = BlockType.NOTE
+}
+
+/**
+ * LESSON_PAGE — a reading page. `variant`:
+ * DIALOGUE | GRAMMAR | VOCAB | PRONUNCIATION | READING | ROLEPLAY.
+ *
+ * Content lives in [bodyGerman]/[bodyEnglish]. When [turns] is non-empty the
+ * page renders turn-by-turn instead; ROLEPLAY reveals them on tap.
+ */
+@Serializable
+data class LessonPageBlock(
+    override val id: String = "",
+    override val variant: String = "READING",
+    val headline: String = "",
     val bodyGerman: String = "",
     val bodyEnglish: String = "",
     val vocabHighlight: List<VocabPair> = emptyList(),
-    val culturalTip: String? = null
-)
+    val turns: List<Turn> = emptyList()
+) : Block {
+    override val type: String = BlockType.LESSON_PAGE
+}
 
 @Serializable
-enum class PageKind { DIALOGUE, GRAMMAR, VOCAB, PRONUNCIATION, PATTERN, CULTURE }
+data class Turn(
+    val speaker: String = "",
+    val german: String,
+    val english: String = ""
+)
+
+/** EXAMPLES — a list of German/English pairs. `variant`: PHRASE_LIST | EXAMPLE_BOX. */
+@Serializable
+data class ExamplesBlock(
+    override val id: String = "",
+    override val variant: String = "EXAMPLE_BOX",
+    val title: String = "",
+    val items: List<VocabPair> = emptyList()
+) : Block {
+    override val type: String = BlockType.EXAMPLES
+}
+
+/** GRAMMAR — the rule plus an optional sentence builder. `variant`: RULE. */
+@Serializable
+data class GrammarBlock(
+    override val id: String = "",
+    override val variant: String = "RULE",
+    val ruleHeadline: String = "",
+    val explanationEnglish: String = "",
+    val englishBridge: String = "",
+    val targetSentenceGerman: String = "",
+    val targetSentenceEnglish: String = "",
+    val builder: SentenceBuilder? = null
+) : Block {
+    override val type: String = BlockType.GRAMMAR
+}
+
+/** PATTERN — formula + substitution examples. `variant`: FORMULA. */
+@Serializable
+data class PatternBlock(
+    override val id: String = "",
+    override val variant: String = "FORMULA",
+    val title: String = "",
+    val formula: String = "",
+    val explanationEnglish: String = "",
+    val examples: List<VocabPair> = emptyList()
+) : Block {
+    override val type: String = BlockType.PATTERN
+}
+
+/** BREAKDOWN — word-by-word gloss of one sentence. `variant`: WORD_BY_WORD. */
+@Serializable
+data class BreakdownBlock(
+    override val id: String = "",
+    override val variant: String = "WORD_BY_WORD",
+    val sentenceGerman: String = "",
+    val sentenceEnglish: String = "",
+    val tokens: List<GlossToken> = emptyList()
+) : Block {
+    override val type: String = BlockType.BREAKDOWN
+}
+
+@Serializable
+data class GlossToken(
+    val token: String,
+    val english: String
+)
+
+/**
+ * VOCAB — pull cards from the chapter `vocab.json` into the lesson.
+ * `variant`: CARD_SET. [wordIds] resolve against the bank; [words] is an
+ * inline fallback for pairs that are not full cards.
+ */
+@Serializable
+data class VocabBlock(
+    override val id: String = "",
+    override val variant: String = "CARD_SET",
+    val title: String = "",
+    val wordIds: List<String> = emptyList(),
+    val words: List<VocabPair> = emptyList()
+) : Block {
+    override val type: String = BlockType.VOCAB
+}
+
+/**
+ * EXERCISE — a graded task worth [points]. `variant` decides which payload
+ * fields are meaningful (the validator enforces them):
+ *
+ * | variant           | reads                          |
+ * |-------------------|--------------------------------|
+ * | MULTIPLE_CHOICE   | [options], [correctIndex]      |
+ * | FILL_BLANK        | [items]                        |
+ * | MATCH             | [pairs]                        |
+ * | REORDER           | [builder]                      |
+ *
+ * [concept] can ride on any variant, so "save concept" is type-agnostic.
+ */
+@Serializable
+data class ExerciseBlock(
+    override val id: String = "",
+    override val variant: String = "MULTIPLE_CHOICE",
+    val points: Int = 1,
+    val prompt: String = "",
+    val topic: String = "",
+    val passage: String = "",
+    val explanationEnglish: String = "",
+    val options: List<String> = emptyList(),
+    val correctIndex: Int = -1,
+    val items: List<FillItem> = emptyList(),
+    val pairs: List<VocabPair> = emptyList(),
+    val builder: SentenceBuilder? = null,
+    val concept: SavedConcept? = null
+) : Block {
+    override val type: String = BlockType.EXERCISE
+}
+
+@Serializable
+data class FillItem(
+    /** Contains `___` where the gap goes. */
+    val sentence: String = "",
+    /** Accepted answers; compared case-insensitively. */
+    val answers: List<String> = emptyList(),
+    val hint: String = ""
+)
+
+/** WRITING — build the sentence from a word pool (no typing). `variant`: WORD_POOL. */
+@Serializable
+data class WritingBlock(
+    override val id: String = "",
+    override val variant: String = "WORD_POOL",
+    val promptEnglish: String = "",
+    val solutionWords: List<String> = emptyList(),
+    val wordPool: List<String> = emptyList()
+) : Block {
+    override val type: String = BlockType.WRITING
+}
+
+/** SUMMARY — recap cap. `variant`: RECAP. */
+@Serializable
+data class SummaryBlock(
+    override val id: String = "",
+    override val variant: String = "RECAP",
+    val title: String = "Lesson summary",
+    val bullets: List<String> = emptyList()
+) : Block {
+    override val type: String = BlockType.SUMMARY
+}
+
+@Suppress("UNCHECKED_CAST")
+private val BLOCK_SERIALIZERS: Map<String, KSerializer<Block>> = mapOf(
+    BlockType.NOTE to (NoteBlock.serializer() as KSerializer<Block>),
+    BlockType.LESSON_PAGE to (LessonPageBlock.serializer() as KSerializer<Block>),
+    BlockType.EXAMPLES to (ExamplesBlock.serializer() as KSerializer<Block>),
+    BlockType.GRAMMAR to (GrammarBlock.serializer() as KSerializer<Block>),
+    BlockType.PATTERN to (PatternBlock.serializer() as KSerializer<Block>),
+    BlockType.BREAKDOWN to (BreakdownBlock.serializer() as KSerializer<Block>),
+    BlockType.VOCAB to (VocabBlock.serializer() as KSerializer<Block>),
+    BlockType.EXERCISE to (ExerciseBlock.serializer() as KSerializer<Block>),
+    BlockType.WRITING to (WritingBlock.serializer() as KSerializer<Block>),
+    BlockType.SUMMARY to (SummaryBlock.serializer() as KSerializer<Block>)
+)
+
+/**
+ * Tolerant `type` dispatcher. The generated sealed serializer would throw on
+ * a family this build has never seen, failing the *entire* file; this one
+ * degrades the single block to [UnknownBlock] and keeps the lesson readable.
+ */
+object BlockSerializer : KSerializer<Block> {
+
+    override val descriptor: SerialDescriptor = JsonObject.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): Block {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: throw SerializationException("Block requires a JSON decoder")
+        val element = jsonDecoder.decodeJsonElement()
+        val type = element.jsonObject["type"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+        val serializer = type?.let(BLOCK_SERIALIZERS::get)
+            ?: return UnknownBlock(type = type ?: "?", reason = "unknown block type")
+
+        return runCatching { jsonDecoder.json.decodeFromJsonElement(serializer, element) }
+            .getOrElse {
+                UnknownBlock(
+                    type = type,
+                    reason = (it as? SerializationException)?.message ?: "malformed $type block"
+                )
+            }
+    }
+
+    override fun serialize(encoder: Encoder, value: Block) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: throw SerializationException("Block requires a JSON encoder")
+        val serializer = BLOCK_SERIALIZERS[value.type]
+            ?: throw SerializationException("No serializer for block type '${value.type}'")
+        val body = jsonEncoder.json.encodeToJsonElement(serializer, value).jsonObject
+        jsonEncoder.encodeJsonElement(
+            JsonObject(body + ("type" to JsonPrimitive(value.type)))
+        )
+    }
+}
+
+// ── Shared payload shapes ────────────────────────────────────────
 
 @Serializable
 data class VocabPair(
@@ -94,19 +383,7 @@ data class VocabPair(
     val english: String
 )
 
-/** Grammar module: explanation + interactive sentence builder. */
-@Serializable
-data class GrammarModule(
-    val id: String = "grammar",
-    val ruleHeadline: String,
-    val explanationEnglish: String,
-    val englishBridge: String = "",
-    val commonMistake: String = "",
-    val targetSentenceGerman: String,
-    val targetSentenceEnglish: String,
-    val builder: SentenceBuilder? = null
-)
-
+/** Word-order builder — shared by GRAMMAR and EXERCISE/REORDER. */
 @Serializable
 data class SentenceBuilder(
     val fixedPrefix: String = "",
@@ -114,33 +391,7 @@ data class SentenceBuilder(
     val wordPool: List<String>
 )
 
-/** Sentence pattern: formula + substitution examples. */
-@Serializable
-data class PatternModule(
-    val id: String,
-    val title: String,
-    val formula: String,
-    val explanationEnglish: String = "",
-    val examples: List<VocabPair> = emptyList()
-)
-
-/** Writing module: build the sentence from a word pool (no typing). */
-@Serializable
-data class WritingModule(
-    val id: String = "writing",
-    val promptEnglish: String,
-    val solutionWords: List<String>,
-    val wordPool: List<String>
-)
-
-@Serializable
-data class PracticeQuestion(
-    val id: String,
-    val prompt: String,
-    val options: List<String>,
-    val correctIndex: Int,
-    val explanationEnglish: String = ""
-)
+// ── Chapter vocab bank ───────────────────────────────────────────
 
 /** Chapter vocab bank — full Stimmung-style cards. */
 @Serializable
@@ -175,7 +426,9 @@ enum class PartOfSpeech { NOUN, VERB, ADJECTIVE, PHRASE, OTHER }
 @Serializable
 enum class Gender { MASCULINE, FEMININE, NEUTER }
 
-/** Goethe-style chapter exam; each question can pin a concept. */
+// ── Exam ─────────────────────────────────────────────────────────
+
+/** Goethe-style chapter exam — the same block array as a section. */
 @Serializable
 data class ExamPaper(
     val schemaVersion: Int = SUPPORTED_SCHEMA_VERSION,
@@ -183,20 +436,12 @@ data class ExamPaper(
     val title: String = "",
     val timeLimitMin: Int = 15,
     val passPercent: Int = 70,
-    val questions: List<ExamQuestion> = emptyList()
-)
-
-@Serializable
-data class ExamQuestion(
-    val id: String,
-    val topic: String = "",
-    val passage: String = "",
-    val prompt: String,
-    val options: List<String>,
-    val correctIndex: Int,
-    val explanationEnglish: String = "",
-    val concept: SavedConcept? = null
-)
+    val blocks: List<Block> = emptyList()
+) {
+    /** Blocks that are actually scored. */
+    val exercises: List<ExerciseBlock>
+        get() = blocks.filterIsInstance<ExerciseBlock>()
+}
 
 /** The "save concept" payload — revisable later from the concept book. */
 @Serializable

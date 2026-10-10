@@ -44,7 +44,7 @@ object ContentSyncManager {
     private const val CONNECT_TIMEOUT_MS = 4000
     private const val READ_TIMEOUT_MS = 5000
     const val DEFAULT_REMOTE_MANIFEST =
-        "https://raw.githubusercontent.com/germanflow/curriculum-data/main/manifest.json"
+        "https://raw.githubusercontent.com/some-rao/curriculum-data/main/manifest.json"
 
     private fun curriculumDir(context: Context) =
         File(context.filesDir, "curriculum").apply { mkdirs() }
@@ -116,10 +116,19 @@ object ContentSyncManager {
         fun download(key: String, url: String): Boolean {
             return when (val r = fetch(url)) {
                 is AppResult.Success -> {
-                    File(dir, key).writeText(r.data)
-                    downloaded++
-                    Logger.i(TAG, "Downloaded $key")
-                    true
+                    // Write is fallible too: keys are nested ("chapter_01/index.json")
+                    // and the per-chapter dir may not exist yet. A failed write must
+                    // degrade to "skip this file", never crash the sync coroutine.
+                    val written = runCatching {
+                        File(dir, key).apply { parentFile?.mkdirs() }.writeText(r.data)
+                    }.onFailure {
+                        Logger.w(TAG, "Write failed for $key (${it.message})")
+                    }.isSuccess
+                    if (written) {
+                        downloaded++
+                        Logger.i(TAG, "Downloaded $key")
+                    }
+                    written
                 }
                 is AppResult.Failure -> {
                     Logger.w(TAG, "Skipped $key (${r.error.message})")
@@ -167,6 +176,16 @@ object ContentSyncManager {
             Logger.i(TAG, "Pruning stale entries: $stale")
             stale.forEach { key -> File(dir, key).delete() }
         }
+
+        // Persist the manifest itself. It's the only thing that tells the app
+        // which chapters exist — without this, chapters added OTA are
+        // downloaded but never shown, because loadManifest() always falls
+        // back to the bundled asset manifest. Written last, after every
+        // chapter file has landed, so a partial sync can't advertise a
+        // chapter whose files are still missing.
+        runCatching {
+            File(dir, "manifest.json").writeText(manifestRaw)
+        }.onFailure { Logger.w(TAG, "Manifest cache write failed (${it.message})") }
 
         writeBookkeeping(context, SyncBookkeeping(manifest.contentVersion, newFiles))
 

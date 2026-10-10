@@ -1,7 +1,9 @@
-# DeutschFlow iOS Design System (HIG for Jetpack Compose)
+# German+ Design System (HIG for Jetpack Compose)
 
-> **Architectural Specification & Living Design System**  
-> *Target Paradigm: Apple Human Interface Guidelines (HIG) translated natively into modern Jetpack Compose.*  
+> **Architectural Specification & Living Design System**
+> *Target Paradigm: Apple Human Interface Guidelines (HIG) translated natively into modern Jetpack Compose.*
+> **Code is authority** — when this spec and `app/src/main/java/com/germanflow/app/ui/` disagree, the code wins.
+> Complete token/component signatures: [`docs/api/05-components-tokens.md`](docs/api/05-components-tokens.md).
 > *Inspirations: Apple Music, Apple Fitness, Apple Wallet, Apple Settings, Things 3, Linear Mobile, Notion Mobile, Airbnb.*
 
 ---
@@ -280,6 +282,22 @@ ui/
 ---
 
 ## 9. Implementation Roadmap
+
+**Status: ✅ done (P1, shipped 2026-10-09).** The items below were the plan; what actually
+shipped differs slightly, so the table underneath is the source of truth.
+
+| Planned | Shipped as |
+|---|---|
+| `tokens/Color.kt`, `Spacing.kt`, `Typography.kt` | ✅ same paths |
+| `components/IOSButton.kt` | ✅ |
+| `components/IOSCard.kt` | ✅ |
+| `components/IOSBottomBar.kt` | → became `ui/glass/f/FloatingTabBar.kt` + `ui/navigation/GlassTabBar.kt` (P2) |
+| `components/IOSSearchBar.kt` | ✅ |
+| — | ➕ additionally shipped: `IOSSwitch`, `IOSGroupedList`, `IOSAlert`, `Atmosphere`, `Motion`, `QueueActionNotice` |
+
+Phase-by-phase history → [`docs/phases/`](docs/phases/README.md).
+
+### Original plan
 
 1. **Tokens Definition**:
    - `tokens/Color.kt` (iOS semantic neutral and accent tokens)
