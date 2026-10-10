@@ -23,14 +23,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** What Home renders — assembled from Room + content, nothing hardcoded. */
+/**
+ * What Home renders — assembled from Room + content, nothing hardcoded.
+ *
+ * Deliberately carries no reviews/exam/achievement totals: Home shows the
+ * goal ring plus the header streak chip and nothing more, while Profile
+ * owns the stat tiles and badges (see [HomeScreen]). That is why there is
+ * no `sectionsDone` here any more — its only consumer was the achievement
+ * showcase Home no longer has.
+ */
 data class HomeUiState(
     val loading: Boolean = true,
     val user: UserStateEntity = UserStateEntity(),
     val minutesToday: Int = 0,
     val goalMinutes: Int = 15,
     val dueCount: Int = 0,
-    val sectionsDone: Int = 0,
     val activeChapterId: String? = null,
     val activeSectionId: String? = null,
     val chapterTitle: String = "",
@@ -129,7 +136,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             minutesToday = minutesToday,
             goalMinutes = goal,
             dueCount = due,
-            sectionsDone = roadmapInfo.sections.count { it.status == "DONE" },
             activeChapterId = activeChapter?.chapterId,
             activeSectionId = activeSection?.sectionId,
             chapterTitle = activeChapter?.chapterId?.let { titleMap[it].orEmpty() } ?: "",

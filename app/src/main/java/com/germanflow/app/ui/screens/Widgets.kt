@@ -17,6 +17,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +65,7 @@ import com.germanflow.app.data.progress.BadgeIcon
 import com.germanflow.app.ui.components.iosPressScale
 import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.ui.components.pearlAtmosphere
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /** Bottom inset so tab-screen content clears the floating tab bar. */
@@ -72,6 +75,11 @@ val TabBarInset = 108.dp
  * A single pulsing skeleton placeholder block — the iOS-style loading
  * shimmer, built from the design system's own fill color so it reads as
  * part of the page rather than a spinner dropped on top of it.
+ *
+ * `pulse` is an animation *strength*, so it is multiplied into the fill
+ * token's own alpha: `Color.copy` REPLACES the alpha channel, and a bare
+ * `.copy(alpha = pulse.value)` turned a 5%-black fill into a 35–85%
+ * opaque slab whenever a screen loaded.
  */
 @Composable
 fun SkeletonBlock(
@@ -89,11 +97,12 @@ fun SkeletonBlock(
         ),
         label = "skeletonPulse"
     )
+    val fill = IOS.colors.fillTertiary
     Box(
         modifier = modifier
             .size(width = width, height = height)
             .clip(shape)
-            .background(IOS.colors.fillTertiary.copy(alpha = pulse.value))
+            .background(fill.copy(alpha = fill.alpha * pulse.value))
     )
 }
 
@@ -107,6 +116,7 @@ fun DetailTopBar(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     val tick = rememberTick()
 
     Row(
@@ -128,7 +138,7 @@ fun DetailTopBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = s.common.back,
                 tint = colors.accentBlue,
                 modifier = Modifier.size(22.dp)
             )
@@ -399,7 +409,15 @@ fun OptionCard(
  * Sentence builder: a fixed prefix + answer row + tappable word pool.
  * Used by the Grammar module and the Writing module (word-pool chips,
  * no typing — P3 schema).
+ *
+ * Both chip rows are [FlowRow]s rather than [Row]s: a Row stretches every
+ * chip toward an equal share of one line, so on a narrow phone "lernen"
+ * collapsed to "ler / nen" and the trailing chips were clipped off the
+ * right edge — words the learner had already tapped became invisible and
+ * untappable. [FlowRow] measures each chip at its intrinsic width and
+ * flows the overflow onto extra lines instead.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SentenceBuilder(
     solution: List<String>,
@@ -410,6 +428,7 @@ fun SentenceBuilder(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     var built by remember { mutableStateOf(listOf<Int>()) }
     val solved = built.indices.map { wordPool[built[it]] } == solution
     val tick = rememberTick()
@@ -419,14 +438,15 @@ fun SentenceBuilder(
         verticalArrangement = Arrangement.spacedBy(spacing.sm)
     ) {
         // Answer row
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(spacing.radiusSm))
-                .background(colors.fillTertiary.copy(alpha = 0.6f), RoundedCornerShape(spacing.radiusSm))
+                .background(colors.fillMid, RoundedCornerShape(spacing.radiusSm))
                 .padding(spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             if (prefix.isNotBlank()) {
                 Text(
@@ -437,7 +457,7 @@ fun SentenceBuilder(
             }
             if (built.isEmpty() && prefix.isBlank()) {
                 Text(
-                    text = "Tap words below…",
+                    text = s.block.tapWords,
                     style = IOS.typography.body,
                     color = colors.textTertiary
                 )
@@ -461,7 +481,7 @@ fun SentenceBuilder(
             if (solved) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = "Solved",
+                    contentDescription = s.block.solved,
                     tint = colors.accentPrimary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -469,9 +489,11 @@ fun SentenceBuilder(
         }
 
         // Word pool
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             wordPool.forEachIndexed { i, word ->
                 if (i in built) return@forEachIndexed

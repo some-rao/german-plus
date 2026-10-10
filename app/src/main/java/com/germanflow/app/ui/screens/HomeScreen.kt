@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.germanflow.app.data.progress.Badges
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
@@ -45,11 +43,19 @@ import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /**
- * P6 Home — streak, daily goal ring, current lesson, due reviews,
- * achievement showcase. Every value comes from Room/content JSON.
+ * P6 Home — greeting + streak chip, daily goal ring, current lesson,
+ * due reviews. Every value comes from Room/content JSON.
+ *
+ * Deliberately *no* stat-tile row and *no* achievement showcase: the
+ * streak already has its own header chip and the goal ring tells the
+ * "time studied" story, so repeating reviews/exams numbers here only
+ * duplicated Profile and overflowed the row (the "exams" label broke
+ * across two lines). Achievements are Profile's section — explicit
+ * user request to keep Home to four blocks.
  */
 @Composable
 fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Unit) {
@@ -58,6 +64,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
     val state by vm.state.collectAsState()
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     // First frame — while the roadmap seeds and progress loads, the page
     // mirrors its own layout in pulsing blocks instead of flashing empty
@@ -87,13 +94,15 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Guten Tag",
+                        text = s.home.greeting,
                         style = IOS.typography.displayMedium,
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold
                     )
+                    // German chapter names are learning *content* and stay
+                    // German; only the no-chapter-yet fallback is chrome.
                     Text(
-                        text = state.chapterTitle.ifBlank { "Deutsch jeden Tag" },
+                        text = state.chapterTitle.ifBlank { s.home.subtitleFallback },
                         style = IOS.typography.subheadline,
                         color = colors.textSecondary
                     )
@@ -120,7 +129,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "min",
+                                    text = s.home.minUnit,
                                     style = IOS.typography.caption,
                                     color = colors.textSecondary
                                 )
@@ -131,29 +140,24 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                             verticalArrangement = Arrangement.spacedBy(spacing.xs)
                         ) {
                             Text(
-                                text = "Tagesziel",
+                                text = s.home.goalLabel,
                                 style = IOS.typography.footnote,
                                 color = colors.textSecondary
                             )
                             Text(
                                 text = if (state.minutesToday >= state.goalMinutes) {
-                                    "Goal met — great job!"
+                                    s.home.goalMet
                                 } else {
-                                    "${(state.goalMinutes - state.minutesToday)} min to go"
+                                    s.home.goalMinutesToGo.format(state.goalMinutes - state.minutesToday)
                                 },
                                 style = IOS.typography.body,
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.Medium
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                StatTile(
-                                    value = "${state.user.currentStreak}",
-                                    label = "day streak",
-                                    tint = colors.accentAmber
-                                )
-                                StatTile(value = "${state.user.totalReviews}", label = "reviews")
-                                StatTile(value = "${state.user.examsPassed}", label = "exams")
-                            }
+                            // No StatTile row here on purpose: the ring already
+                            // shows time-on-task and StreakChip in the header
+                            // owns the streak. Reviews/exam totals live on
+                            // Profile, where there is room to show them.
                         }
                     }
                 }
@@ -162,7 +166,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
 
         // Current lesson
         if (state.activeSectionId != null) {
-            item { IOSSectionHeader(text = "Continue learning") }
+            item { IOSSectionHeader(text = s.home.continueHeader) }
             item {
                 Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
                     IOSCard(
@@ -189,7 +193,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = state.sectionTitle.ifBlank { "Current lesson" },
+                                    text = state.sectionTitle.ifBlank { s.home.currentLesson },
                                     style = IOS.typography.body,
                                     color = colors.textPrimary,
                                     fontWeight = FontWeight.SemiBold
@@ -201,7 +205,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                                 )
                             }
                             IOSButton(
-                                text = if (state.allSectionsLocked) "Start" else "Resume",
+                                text = if (state.allSectionsLocked) s.common.start else s.common.resume,
                                 onClick = { onOpenSection(state.activeChapterId!!, state.activeSectionId!!) },
                                 variant = IOSButtonVariant.SECONDARY,
                                 height = 40.dp
@@ -213,7 +217,7 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
         }
 
         // Due reviews
-        item { IOSSectionHeader(text = "Reviews due") }
+        item { IOSSectionHeader(text = s.home.reviewsDue) }
         item {
             Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
                 IOSCard(
@@ -243,20 +247,20 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (state.dueCount > 0) "Words waiting for review" else "All caught up",
+                                text = if (state.dueCount > 0) s.home.wordsWaiting else s.home.allCaughtUp,
                                 style = IOS.typography.body,
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = if (state.dueCount > 0) "Spaced repetition keeps them fresh" else "New cards unlock as you learn",
+                                text = if (state.dueCount > 0) s.home.reviewsKeepFresh else s.home.newCardsUnlock,
                                 style = IOS.typography.footnote,
                                 color = colors.textSecondary
                             )
                         }
                         if (state.dueCount > 0) {
                             IOSButton(
-                                text = "Start",
+                                text = s.common.start,
                                 onClick = onStartReviews,
                                 variant = IOSButtonVariant.SECONDARY,
                                 height = 40.dp
@@ -267,27 +271,18 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
             }
         }
 
-        // Achievement showcase
-        item { IOSSectionHeader(text = "Achievements") }
-        item {
-            val badges = Badges.compute(state.user, state.sectionsDone, state.user.examsPassed)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = spacing.gutter),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs)
-            ) {
-                badges.forEach { BadgeTile(it) }
-            }
-        }
+        // Achievements are Profile's section, not Home's — the page ends on
+        // the reviews card (explicit user request). See [HomeSkeleton] for
+        // the matching first-frame layout.
     }
 }
 
 /**
  * Pulsing first-frame skeleton, laid out to match the real Home page —
- * greeting, goal ring, continue card, reviews card, badge row — so the
- * transition into live content is a fill-in, not a reflow.
+ * greeting + streak chip, goal card, continue card, reviews card — so
+ * the transition into live content is a fill-in, not a reflow. It must
+ * be edited in lockstep with [HomeScreen]: when a real block is added or
+ * dropped there, the matching block changes here too.
  */
 @Composable
 private fun HomeSkeleton() {
@@ -335,9 +330,10 @@ private fun HomeSkeleton() {
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(spacing.sm)
                     ) {
+                        // Two lines only — goal label + goal message; the real
+                        // card carries no stat-tile row any more.
                         SkeletonBlock(width = 110.dp, height = 16.dp)
                         SkeletonBlock(width = 170.dp, height = 26.dp)
-                        SkeletonBlock(width = 140.dp, height = 14.dp)
                     }
                 }
             }
@@ -395,18 +391,6 @@ private fun HomeSkeleton() {
                 }
             }
         }
-
-        // Achievement tiles
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.gutter),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
-        ) {
-            repeat(5) {
-                SkeletonBlock(width = 64.dp, height = 64.dp, shape = RoundedCornerShape(18.dp))
-            }
-        }
     }
 }
 
@@ -414,6 +398,7 @@ private fun HomeSkeleton() {
 private fun StreakChip(days: Int) {
     val colors = IOS.colors
     val tick = rememberTick()
+    val s = LocalStrings.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(IOS.spacing.pill))
@@ -428,7 +413,7 @@ private fun StreakChip(days: Int) {
     ) {
         Icon(
             imageVector = Icons.Rounded.LocalFireDepartment,
-            contentDescription = "Streak",
+            contentDescription = s.home.a11yStreak,
             tint = colors.accentAmber,
             modifier = Modifier.size(18.dp)
         )

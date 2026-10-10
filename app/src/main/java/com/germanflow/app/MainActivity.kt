@@ -13,6 +13,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
+import com.germanflow.app.ui.i18n.ProvideStrings
 import com.germanflow.app.ui.navigation.GermanFlowApp
 import com.germanflow.app.ui.theme.GermanFlowTheme
 
@@ -37,7 +38,15 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalReduceDynamicBlur provides settings.reduceDynamicBlur
                 ) {
-                    GermanFlowApp()
+                    // The app's chrome language lives in assets/i18n/en.json,
+                    // decoded once (see ui/i18n/Strings.kt). Without this
+                    // provider every screen silently falls back to the
+                    // compiled-in Strings.en defaults, so the text looks
+                    // correct but the JSON is never read — shipping another
+                    // translation would do nothing.
+                    ProvideStrings {
+                        GermanFlowApp()
+                    }
                 }
             }
         }

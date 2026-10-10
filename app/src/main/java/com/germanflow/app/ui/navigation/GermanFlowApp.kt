@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +24,7 @@ import com.germanflow.app.GermanFlowApplication
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.glass.LocalAppBackdrop
+import com.germanflow.app.ui.glass.LocalBackgroundBackdrop
 import com.germanflow.app.ui.glass.LocalLiquidGlassEnabled
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
 import com.germanflow.app.ui.glass.backdrop.backdrops.LayerBackdrop
@@ -50,6 +49,10 @@ import com.germanflow.app.ui.screens.VocabScreen
 fun GermanFlowApp() {
     val navController = rememberNavController()
     val appBackdrop = rememberLayerBackdrop()
+    // Second layer, background ONLY (atmosphere, no cards): the surface card
+    // blur samples. See [LocalBackgroundBackdrop] for why cards must not
+    // sample appBackdrop itself.
+    val backgroundBackdrop = rememberLayerBackdrop()
 
     val context = LocalContext.current
     val container = remember(context) {
@@ -60,19 +63,33 @@ fun GermanFlowApp() {
         LocalOverscrollFactory provides rememberIosOverscrollFactory(),
         LocalLiquidGlassEnabled provides true,
         LocalAppBackdrop provides appBackdrop,
+        LocalBackgroundBackdrop provides backgroundBackdrop,
         LocalAppContainer provides container
     ) {
-        ShellContent(navController, appBackdrop)
+        ShellContent(navController, appBackdrop, backgroundBackdrop)
     }
 }
 
 @Composable
-private fun ShellContent(navController: NavHostController, appBackdrop: LayerBackdrop) {
+private fun ShellContent(
+    navController: NavHostController,
+    appBackdrop: LayerBackdrop,
+    backgroundBackdrop: LayerBackdrop
+) {
     val startDestination = Routes.HOME
-    var currentTab by remember { mutableStateOf(Tab.HOME) }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    // Selected tab is DERIVED from the route actually on top of the back
+    // stack — never maintained by hand. Navigation does not only happen
+    // through this bar: Home's "Start reviews" pushes VOCAB (popUpTo /
+    // saveState / restoreState), and the old manual `currentTab` copy
+    // silently desynced — the bar kept highlighting Home while the user was
+    // already on Vocab, and the same could happen on any path written
+    // later. [Routes.tabFor] resolves every base route to exactly one tab
+    // and everything else (pushed detail routes, no route) to null, so the
+    // indicator is correct for ALL navigation paths by construction.
+    val currentTab = Routes.tabFor(currentRoute)
     val showTabBar = currentRoute in Routes.baseRoutes
 
     // BitChord only records the page into the backdrop when glass is actually
@@ -89,6 +106,36 @@ private fun ShellContent(navController: NavHostController, appBackdrop: LayerBac
             // leaves bare, so the atmosphere runs edge to edge.
             .pearlAtmosphere()
     ) {
+        // BACKGROUND-ONLY layer — what card blur samples (IOSCard).
+        //
+        // It is its own sibling Box containing nothing but the atmosphere, so
+        // no card is ever inside it. A card therefore samples a layer that
+        // structurally cannot contain the card, which is what keeps the old
+        // crash away: sampling appBackdrop (the layer the card IS recorded
+        // into) from the card made the layer draw itself, and libhwui's
+        // prepareTreeImpl recursed forever until the RenderThread died of a
+        // stack overflow (the SIGSEGV that was killing the app a couple of
+        // seconds after every launch).
+        //
+        // Drawn FIRST among the shell's children so the layer is already
+        // recorded when the content layer's cards blit it in the same frame.
+        // On screen it paints the same atmosphere as the outer Box beneath it
+        // — identical pixels, so the extra layer is invisible except to cards.
+        //
+        // Only recorded when glass will actually sample it: a layer nobody
+        // reads is exactly the cost "reduce dynamic blur" exists to remove.
+        if (glass) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // layerBackdrop BEFORE pearlAtmosphere in the chain (i.e.
+                    // an outer node) so the atmosphere is drawn inside the
+                    // record block and lands in the layer.
+                    .layerBackdrop(backgroundBackdrop)
+                    .pearlAtmosphere()
+            )
+        }
+
         // Only the *page* is recorded into the layer the glass samples.
         // The glass tab bar below lives OUTSIDE this Box, so it draws the
         // recorded layer as a sibling. Placing the bar inside this Box —
@@ -184,7 +231,8 @@ private fun ShellContent(navController: NavHostController, appBackdrop: LayerBac
             GlassTabBar(
                 selectedTab = currentTab,
                 onTabSelected = { t ->
-                    currentTab = t
+                    // Nothing to record here: the selected tab is derived
+                    // from whatever route this navigate() lands on.
                     navController.navigate(tabRoute(t)) {
                         popUpTo(Routes.HOME) { saveState = true }
                         launchSingleTop = true

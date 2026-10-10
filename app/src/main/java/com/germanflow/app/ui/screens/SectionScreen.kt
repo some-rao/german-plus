@@ -29,6 +29,7 @@ import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.pearlAtmosphere
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /**
@@ -38,6 +39,10 @@ import com.germanflow.app.ui.theme.IOS
  * order *is* the walk order, so this screen holds no opinion about what a
  * lesson contains. [BlockContent] turns each block into UI; blocks the
  * build does not recognise are skipped rather than crashing the lesson.
+ *
+ * WHY strings: chrome (buttons, loading/error and done-state copy) comes
+ * from [LocalStrings] so English stays the app language; the section title
+ * and every block are JSON learning content and stay as authored.
  */
 @Composable
 fun SectionScreen(
@@ -49,6 +54,7 @@ fun SectionScreen(
     val container = LocalAppContainer.current
     val vm = rememberVM { SectionViewModel(container, chapterId, sectionId) }
     val ui = vm.uiState
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
 
@@ -62,7 +68,7 @@ fun SectionScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "Loading lesson…", style = IOS.typography.subheadline, color = colors.textSecondary)
+                Text(text = s.section.loading, style = IOS.typography.subheadline, color = colors.textSecondary)
             }
 
             is SectionUi.Error -> Column(
@@ -73,7 +79,7 @@ fun SectionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Couldn't load this lesson",
+                    text = s.section.loadError,
                     style = IOS.typography.headline,
                     color = colors.textPrimary
                 )
@@ -84,7 +90,7 @@ fun SectionScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = spacing.sm)
                 )
-                IOSButton(text = "Try again", onClick = vm::retry)
+                IOSButton(text = s.common.tryAgain, onClick = vm::retry)
             }
 
             is SectionUi.Loaded -> LoadedRunner(
@@ -104,6 +110,7 @@ private fun LoadedRunner(
     onBack: () -> Unit,
     onFinished: () -> Unit
 ) {
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
     val section = ui.section
@@ -117,11 +124,12 @@ private fun LoadedRunner(
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailTopBar(
+            // Section titles are JSON learning content — never rewritten.
             title = section.title,
             onBack = onBack,
             trailing = {
                 Text(
-                    text = "~${ui.estimatedMin} min",
+                    text = s.common.approxMin.format(ui.estimatedMin),
                     style = IOS.typography.footnote,
                     color = colors.textTertiary
                 )
@@ -167,16 +175,16 @@ private fun LoadedRunner(
         ) {
             if (vm.stepIndex > 0) {
                 IOSButton(
-                    text = "Back",
+                    text = s.common.back,
                     onClick = vm::goBack,
                     variant = IOSButtonVariant.GHOST
                 )
             }
             IOSButton(
                 text = when {
-                    vm.atDone -> "Finish"
-                    isUnrevealedChoice -> "Answer"
-                    else -> "Continue"
+                    vm.atDone -> s.common.finish
+                    isUnrevealedChoice -> s.common.answer
+                    else -> s.common.continueLabel
                 },
                 enabled = !isUnrevealedChoice,
                 onClick = {
@@ -190,6 +198,7 @@ private fun LoadedRunner(
 
 @Composable
 private fun DoneContent(practicePercent: Int, wasDone: Boolean, wordCount: Int) {
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
 
@@ -210,13 +219,13 @@ private fun DoneContent(practicePercent: Int, wasDone: Boolean, wordCount: Int) 
             Text(text = "✓", style = IOS.typography.displayMedium, color = colors.accentPrimary)
         }
         Text(
-            text = if (wasDone) "Lesson revisited" else "Lesson complete!",
+            text = if (wasDone) s.section.lessonRevisited else s.section.lessonComplete,
             style = IOS.typography.headline,
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = if (wasDone) "Practice stays available any time." else "Progress saved — the next section is unlocked.",
+            text = if (wasDone) s.section.practiceAvailable else s.section.progressSaved,
             style = IOS.typography.subheadline,
             color = colors.textSecondary,
             textAlign = TextAlign.Center
@@ -224,7 +233,7 @@ private fun DoneContent(practicePercent: Int, wasDone: Boolean, wordCount: Int) 
         if (wordCount > 0) {
             Spacer(Modifier.height(spacing.xs))
             Text(
-                text = "$practicePercent% practice · $wordCount words",
+                text = s.section.practiceSummary.format(practicePercent, wordCount),
                 style = IOS.typography.footnote,
                 color = colors.textTertiary
             )

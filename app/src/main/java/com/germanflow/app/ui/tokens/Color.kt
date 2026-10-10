@@ -18,6 +18,15 @@ data class IOSColors(
     val hairline: Color,
     val fillTertiary: Color,
 
+    // Container fills at explicit strengths. NEVER derive these with
+    // `fillTertiary.copy(alpha = …)`: Color.copy REPLACES the alpha channel
+    // instead of multiplying it, so `fillTertiary.copy(alpha = 0.6f)` on a
+    // 5%-black fill rendered as 60% OPAQUE black — an unreadable dark slab
+    // on the light theme. Pick the token whose literal alpha is already
+    // correct in both themes and use it directly.
+    val fillSubtle: Color,   // faint wells: empty match slots, quiet containers
+    val fillMid: Color,      // exercise answer boxes, example boxes, word pools
+
     // Text
     val textPrimary: Color,
     val textSecondary: Color,
@@ -55,6 +64,8 @@ val LightIOSColors = IOSColors(
     cardElevated = Color(0xFFFFFFFF),
     hairline = Color.Black.copy(alpha = 0.06f),
     fillTertiary = Color.Black.copy(alpha = 0.05f),
+    fillSubtle = Color.Black.copy(alpha = 0.04f),
+    fillMid = Color.Black.copy(alpha = 0.07f),
     textPrimary = Color(0xFF000000),
     textSecondary = Color(0xFF5B6070),
     textTertiary = Color(0xFF7C8195),
@@ -84,6 +95,8 @@ val DarkIOSColors = IOSColors(
     cardElevated = Color(0xFF2C2C2E),
     hairline = Color.White.copy(alpha = 0.10f),
     fillTertiary = Color.White.copy(alpha = 0.08f),
+    fillSubtle = Color.White.copy(alpha = 0.06f),
+    fillMid = Color.White.copy(alpha = 0.10f),
     textPrimary = Color(0xFFFFFFFF),
     textSecondary = Color(0xFFA7ACC2),
     textTertiary = Color(0xFF858B9E),

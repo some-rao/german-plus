@@ -28,7 +28,14 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.germanflow.app.ui.glass.LocalBackgroundBackdrop
+import com.germanflow.app.ui.glass.LocalLiquidGlassEnabled
+import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
+import com.germanflow.app.ui.glass.backdrop.drawBackdrop
+import com.germanflow.app.ui.glass.backdrop.effects.blur
+import com.germanflow.app.ui.glass.isGlassSupported
 import com.germanflow.app.ui.theme.IOS
 
 /** inset (dp) → stroke width (dp) → alpha scale: rim light falling inward. */
@@ -51,26 +58,58 @@ private val CardRimLayers = listOf(
  * Layer stack (outer → inner):
  *  1. large indigo-tinted ambient shadow — the card floats;
  *  2. tight dark contact shadow — lift, not a Material drop;
- *  3. clip to the ultra-rounded [IOSSpacing.radiusCard] squircle;
- *  4. translucent base — no fill colour of its own: the page shows through
- *     (light pearl / dark obsidian), so the card reads as the same material
- *     as the app behind it;
+ *  3. frosted glass: a blurred snapshot of the BACKGROUND-ONLY backdrop
+ *     layer ([LocalBackgroundBackdrop]), clipped to the card shape — the
+ *     real ~50%-resolution backdrop blur that lets the pearl/obsidian
+ *     atmosphere genuinely read through;
+ *  4. translucent base at low alpha — the old fill, thinned because the
+ *     blur now carries the "same material as the app" job;
  *  5. the only light source: a very soft radial rim along the inside of
  *     the border — four concentric strokes whose alpha falls off inward —
  *     brightest where light lands (top) and dissolving into the base;
  *  6. low-contrast 1dp gradient edge sealing the silhouette.
  *
- * No circle, no bloom, no blur: cards live *inside* the recorded backdrop
- * layer, and sampling that layer from within it is exactly the self-draw
- * recursion that SIGSEGV'd the app (see GermanFlowApp). Translucency alone
- * reads as frosted at zero cost.
+ * Why the blur samples a *second* layer (crash history): earlier blur was
+ * removed because a card that sampled [LocalAppBackdrop] — the layer the
+ * card itself is recorded into — made the layer draw itself, and libhwui's
+ * prepareTreeImpl recursed until the RenderThread died of a stack overflow
+ * (the SIGSEGV that was killing the app a couple of seconds after every
+ * launch; see GermanFlowApp). [LocalBackgroundBackdrop] records only the
+ * shell atmosphere from a sibling Box with no card content in it, so a
+ * card drawing it can never re-enter its own layer — the recursion is
+ * structurally impossible, not merely unlikely.
+ *
+ * Everything degrades safely: below API 31, under "reduce dynamic blur",
+ * with glass disabled, or when the shell has not provided the background
+ * layer (previews/tests), the frosted step is skipped and the card keeps
+ * the old translucency-only look at the old fill alphas.
  *
  * Optional spring press for interactive cards.
  */
 
+/** Backdrop capture/resample fraction for the frosted step — half-res. */
+private const val CARD_BACKDROP_SCALE = 0.5f
+
+/** Frosted-glass blur radius at full resolution. */
+private val CardBlurRadius = 24.dp
+
 @Composable
 fun Modifier.floatingGlassCard(shape: Shape): Modifier {
     val colors = IOS.colors
+
+    // Frosted glass only when every gate the shell's recording also checks
+    // is open, AND the background-only layer exists to sample. Anything else
+    // (API < 31, reduce-blur, glass off, no layer) falls back to plain
+    // translucency — never to a crash.
+    val frosted = LocalLiquidGlassEnabled.current &&
+        isGlassSupported() &&
+        !LocalReduceDynamicBlur.current &&
+        LocalBackgroundBackdrop.current != null
+    val backgroundBackdrop = if (frosted) {
+        LocalBackgroundBackdrop.current
+    } else {
+        null
+    }
 
     val surfaceTop: Color
     val surfaceBottom: Color
@@ -82,8 +121,10 @@ fun Modifier.floatingGlassCard(shape: Shape): Modifier {
     val contactShadow: Color
     if (colors.isDark) {
         // Obsidian glass — thin enough that the page reads through it.
-        surfaceTop = Color(0xFF171B29).copy(alpha = 0.66f)
-        surfaceBottom = Color(0xFF0A0D16).copy(alpha = 0.44f)
+        // With the frosted backdrop underneath the fill can drop further,
+        // so more of the blurred atmosphere carries the surface.
+        surfaceTop = Color(0xFF171B29).copy(alpha = if (frosted) 0.44f else 0.66f)
+        surfaceBottom = Color(0xFF0A0D16).copy(alpha = if (frosted) 0.28f else 0.44f)
         rimTop = Color.White.copy(alpha = 0.26f)
         rimBottom = Color.White.copy(alpha = 0.07f)
         edgeTop = Color.White.copy(alpha = 0.18f)
@@ -93,14 +134,22 @@ fun Modifier.floatingGlassCard(shape: Shape): Modifier {
     } else {
         // Pearl glass — white on near-white, so translucency + the rim
         // light carry the separation instead of an opaque fill.
-        surfaceTop = Color.White.copy(alpha = 0.74f)
-        surfaceBottom = Color(0xFFEAF0FF).copy(alpha = 0.46f)
+        surfaceTop = Color.White.copy(alpha = if (frosted) 0.42f else 0.74f)
+        surfaceBottom = Color(0xFFEAF0FF).copy(alpha = if (frosted) 0.26f else 0.46f)
         rimTop = Color.White.copy(alpha = 0.90f)
         rimBottom = Color.White.copy(alpha = 0.30f)
         edgeTop = Color.White.copy(alpha = 0.88f)
         edgeBottom = colors.accentBlue.copy(alpha = 0.18f)
         ambientShadow = Color(0xFF2E4BD8).copy(alpha = 0.30f)
         contactShadow = Color(0xFF1C2650).copy(alpha = 0.32f)
+    }
+
+    // Blur is a pixel effect: pre-multiply by the record scale, same
+    // convention as liquidGlass (the upscale is masked by the blur).
+    val blurPx = if (frosted) {
+        with(LocalDensity.current) { CardBlurRadius.toPx() } * CARD_BACKDROP_SCALE
+    } else {
+        0f
     }
 
     return this
@@ -120,15 +169,37 @@ fun Modifier.floatingGlassCard(shape: Shape): Modifier {
             ambientColor = contactShadow,
             spotColor = contactShadow
         )
+        // Layer 3: frosted backdrop — blurred background-only layer clipped
+        // to the card shape. The clip goes OUTSIDE drawBackdrop (same
+        // convention as GlassTabBar's .clip(PillShape).liquidGlass): the
+        // engine clips its *content* to the shape itself, but the recorded
+        // backdrop it blits is only clipped by an outer clip — inner would
+        // paint the frost as a sharp rectangle over the squircle corners.
+        // No highlight/shadow of the engine's own: this card draws its own
+        // rim (5) and its shadows already live outside the clip (1–2).
         .clip(shape)
+        .then(
+            if (backgroundBackdrop != null) {
+                Modifier.drawBackdrop(
+                    backdrop = backgroundBackdrop,
+                    shape = { shape },
+                    effects = { blur(blurPx) },
+                    highlight = null,
+                    shadow = null,
+                    backdropScale = CARD_BACKDROP_SCALE
+                )
+            } else {
+                Modifier
+            }
+        )
         .drawBehind {
-            // 1. Translucent base — no colour of its own, the page shows
+            // 4. Translucent base — no colour of its own, the page shows
             //    through, so the card is the same material as the app.
             drawRect(
                 Brush.verticalGradient(listOf(surfaceTop, surfaceBottom))
             )
 
-            // 2. The card's only light: a very soft radial rim hugging the
+            // 5. The card's only light: a very soft radial rim hugging the
             //    inside of the border, dissolving into the base. Four
             //    concentric strokes faked as one gradient falloff.
             val rounded = shape.createOutline(size, layoutDirection, this)

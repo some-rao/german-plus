@@ -47,6 +47,24 @@ val LocalAppBackdrop = staticCompositionLocalOf<Backdrop> {
 }
 
 /**
+ * A **background-only** backdrop: the shell atmosphere and page background,
+ * recorded *without any card or chrome content in it* (GermanFlowApp records
+ * it from a sibling Box that contains nothing but the atmosphere).
+ *
+ * Why a second layer exists next to [LocalAppBackdrop]: a card lives *inside*
+ * the [LocalAppBackdrop] layer, so sampling that layer from the card makes the
+ * layer draw itself — libhwui's `prepareTreeImpl` recursed until the
+ * RenderThread died (the SIGSEGV that used to kill the app seconds after
+ * every launch, see GermanFlowApp). Sampling a layer that cannot contain the
+ * card is structurally recursion-free, which is what makes card blur safe.
+ *
+ * Nullable on purpose — "no safe sample source here" must degrade to the
+ * translucency-only card surface, never to `error()` (previews, tests,
+ * non-glass shells).
+ */
+val LocalBackgroundBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
  * Set by the tab bar surface so the travelling selection pill can
  * refract the bar's own glass rather than the raw page behind it.
  */

@@ -40,7 +40,6 @@ data class ReviewSession(
     val done: Boolean = false
 ) {
     val current: SrsCardEntity get() = queue[index]
-    val position: String get() = "${index + 1} / ${queue.size}"
     val minutes: Int get() = maxOf(1, queue.size / 4)
 }
 

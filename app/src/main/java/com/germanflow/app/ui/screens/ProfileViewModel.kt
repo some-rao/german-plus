@@ -34,11 +34,29 @@ data class ProfileUiState(
     val chaptersDone: Int = 0
 )
 
+/**
+ * Backup/restore status as *data*, not as English copy.
+ *
+ * The payloads used to hold user-facing sentences ("Backing up…",
+ * "Progress backed up"), so by the time the state reached the screen the
+ * words were already committed and there was nothing left to translate.
+ * [Working] and [Success] now carry only which operation they belong to —
+ * enough for the screen to pick a string.
+ *
+ * [Failed] still carries free text: that message comes from the data layer
+ * (an auth or network error) and no key can cover arbitrary text. [NotFound]
+ * is split out because "no backup exists" is a *expected* outcome with its
+ * own string, not an error sentence.
+ */
 sealed interface BackupState {
     data object Idle : BackupState
-    data class Working(val label: String) : BackupState
-    data class Success(val message: String) : BackupState
+    data class Working(val kind: Step) : BackupState
+    data class Success(val kind: Step) : BackupState
+    data object NotFound : BackupState
     data class Failed(val message: String) : BackupState
+
+    /** Which operation the status belongs to — enough to pick a string. */
+    enum class Step { BACKUP, FETCH, RESTORE }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -129,12 +147,12 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     fun backup() {
         if (backupState is BackupState.Working) return
-        backupState = BackupState.Working("Backing up…")
+        backupState = BackupState.Working(BackupState.Step.BACKUP)
         withAuth({ backupState = BackupState.Failed(it) }) {
             backupState = when (val r = c.cloudSync.upload()) {
                 is AppResult.Success -> {
                     lastBackupAt = r.data
-                    BackupState.Success("Progress backed up")
+                    BackupState.Success(BackupState.Step.BACKUP)
                 }
                 is AppResult.Failure -> BackupState.Failed(r.error.message)
             }
@@ -144,13 +162,13 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     /** Step 1: fetch the cloud snapshot for the confirmation dialog. */
     fun prepareRestore() {
         if (backupState is BackupState.Working) return
-        backupState = BackupState.Working("Fetching backup…")
+        backupState = BackupState.Working(BackupState.Step.FETCH)
         withAuth({ backupState = BackupState.Failed(it) }) {
             backupState = when (val r = c.cloudSync.download()) {
                 is AppResult.Success -> {
                     val snapshot = r.data
                     if (snapshot == null) {
-                        BackupState.Failed("No backup found for this account")
+                        BackupState.NotFound
                     } else {
                         restorePreview = snapshot
                         BackupState.Idle
@@ -165,10 +183,10 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     fun confirmRestore() {
         val snapshot = restorePreview ?: return
         restorePreview = null
-        backupState = BackupState.Working("Restoring…")
+        backupState = BackupState.Working(BackupState.Step.RESTORE)
         viewModelScope.launch {
             backupState = when (val r = c.cloudSync.restore(snapshot)) {
-                is AppResult.Success -> BackupState.Success("Backup restored")
+                is AppResult.Success -> BackupState.Success(BackupState.Step.RESTORE)
                 is AppResult.Failure -> BackupState.Failed(r.error.message)
             }
         }

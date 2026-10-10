@@ -34,14 +34,22 @@ import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
 import com.germanflow.app.ui.components.pearlAtmosphere
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
-/** Exam tab — one Goethe-style simulation per chapter. */
+/**
+ * Exam tab — one Goethe-style simulation per chapter.
+ *
+ * WHY strings: English is the app's chrome language, so every label here
+ * comes from [LocalStrings]. The paper's own title and all exercises are
+ * JSON learning content and are never rewritten.
+ */
 @Composable
 fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
     val container = LocalAppContainer.current
     val vm = rememberVM { ExamListViewModel(container) }
     val state by vm.state.collectAsState()
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
 
@@ -54,7 +62,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
     ) {
         item {
             Text(
-                text = "Exam",
+                text = s.exam.title,
                 style = IOS.typography.displayLarge,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.Bold,
@@ -63,7 +71,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
         }
         item {
             Text(
-                text = "Goethe-style simulations per chapter. Save any concept straight to your concept book.",
+                text = s.exam.subtitle,
                 style = IOS.typography.subheadline,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(horizontal = spacing.gutter)
@@ -97,16 +105,20 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = card.paper.title.ifBlank { "${card.chapterTitle} exam" },
+                                    // Paper title is JSON content; only the generated fallback is chrome.
+                                    text = card.paper.title.ifBlank { s.exam.chapterExam.format(card.chapterTitle) },
                                     style = IOS.typography.body,
                                     color = colors.textPrimary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = buildString {
-                                        append("${card.paper.exercises.size} questions")
-                                        append(" · ${card.paper.timeLimitMin} min")
-                                        append(" · pass ${card.paper.passPercent}%")
+                                        append(s.exam.questionCount.format(card.paper.exercises.size))
+                                        append(" ")
+                                        append(s.exam.timeLimit.format(card.paper.timeLimitMin))
+                                        // "·" is a language-neutral separator, not chrome text.
+                                        append(" · ")
+                                        append(s.exam.passMark.format(card.paper.passPercent))
                                     },
                                     style = IOS.typography.footnote,
                                     color = colors.textSecondary
@@ -114,9 +126,9 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
                                 card.lastAttempt?.let { attempt ->
                                     Text(
                                         text = if (attempt.passed) {
-                                            "Passed · ${attempt.scorePercent}%"
+                                            s.exam.passedScore.format(attempt.scorePercent)
                                         } else {
-                                            "Last try · ${attempt.scorePercent}%"
+                                            s.exam.lastTry.format(attempt.scorePercent)
                                         },
                                         style = IOS.typography.caption,
                                         color = if (attempt.passed) colors.accentPrimary else colors.accentAmber
@@ -124,7 +136,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
                                 }
                             }
                             IOSButton(
-                                text = "Start",
+                                text = s.common.start,
                                 onClick = { onOpenExam(card.chapterId) },
                                 variant = IOSButtonVariant.SECONDARY,
                                 height = 40.dp
@@ -138,7 +150,7 @@ fun ExamScreen(onOpenExam: (chapterId: String) -> Unit) {
         if (!state.loading && state.papers.isEmpty()) {
             item {
                 Text(
-                    text = "No exams published yet.",
+                    text = s.exam.empty,
                     style = IOS.typography.footnote,
                     color = colors.textTertiary,
                     modifier = Modifier
@@ -157,6 +169,7 @@ fun ExamSessionScreen(chapterId: String, onBack: () -> Unit) {
     val container = LocalAppContainer.current
     val vm = rememberVM { ExamSessionViewModel(container, chapterId) }
     val ui = vm.uiState
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
 
@@ -170,7 +183,7 @@ fun ExamSessionScreen(chapterId: String, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "Loading exam…", style = IOS.typography.subheadline, color = colors.textSecondary)
+                Text(text = s.exam.loading, style = IOS.typography.subheadline, color = colors.textSecondary)
             }
 
             is ExamSessionUi.Error -> Column(
@@ -181,7 +194,7 @@ fun ExamSessionScreen(chapterId: String, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Couldn't load the exam",
+                    text = s.exam.loadError,
                     style = IOS.typography.headline,
                     color = colors.textPrimary
                 )
@@ -192,7 +205,7 @@ fun ExamSessionScreen(chapterId: String, onBack: () -> Unit) {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = spacing.sm)
                 )
-                IOSButton(text = "Try again", onClick = vm::retry)
+                IOSButton(text = s.common.tryAgain, onClick = vm::retry)
             }
 
             is ExamSessionUi.Loaded -> {
@@ -222,6 +235,7 @@ private fun ExamSessionContent(
     paper: com.germanflow.app.data.content.models.ExamPaper,
     onBack: () -> Unit
 ) {
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
     val block = vm.currentBlock ?: return
@@ -233,11 +247,11 @@ private fun ExamSessionContent(
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailTopBar(
-            title = "Goethe test",
+            title = s.exam.sessionTitle,
             onBack = onBack,
             trailing = {
                 Text(
-                    text = "${vm.index + 1} / ${paper.blocks.size}",
+                    text = s.exam.position.format(vm.index + 1, paper.blocks.size),
                     style = IOS.typography.footnote,
                     color = colors.textTertiary
                 )
@@ -329,7 +343,7 @@ private fun ExamSessionContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isSaved) "✓ Saved to concept book" else "Save this concept",
+                            text = if (isSaved) s.exam.savedConcept else s.exam.saveConcept,
                             style = IOS.typography.footnote,
                             color = if (isSaved) colors.accentPrimary else colors.accentBlue,
                             fontWeight = FontWeight.SemiBold
@@ -347,13 +361,13 @@ private fun ExamSessionContent(
         ) {
             if (vm.index > 0) {
                 IOSButton(
-                    text = "Back",
+                    text = s.common.back,
                     onClick = vm::back,
                     variant = IOSButtonVariant.GHOST
                 )
             }
             IOSButton(
-                text = if (!answered) "Answer" else if (vm.isLast) "Finish" else "Next question",
+                text = if (!answered) s.common.answer else if (vm.isLast) s.common.finish else s.exam.nextQuestion,
                 enabled = answered,
                 onClick = { vm.next() },
                 modifier = Modifier.weight(1f)
@@ -369,6 +383,7 @@ private fun ExamResultView(
     onRetake: () -> Unit,
     onDone: () -> Unit
 ) {
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
     val passed = result.passed
@@ -389,7 +404,7 @@ private fun ExamResultView(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (passed) "PASSED" else "try again",
+                    text = if (passed) s.exam.passedBadge else s.exam.tryAgainBadge,
                     style = IOS.typography.tinyLabel,
                     color = if (passed) colors.accentPrimary else colors.accentAmber
                 )
@@ -397,27 +412,27 @@ private fun ExamResultView(
         }
         Spacer(Modifier.height(spacing.lg))
         Text(
-            text = if (passed) "Well done!" else "Not this time",
+            text = if (passed) s.exam.wellDone else s.exam.notThisTime,
             style = IOS.typography.headline,
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "${result.earned} of ${result.total} points · pass mark ${paper.passPercent}%",
+            text = s.exam.scoreLine.format(result.earned, result.total, paper.passPercent),
             style = IOS.typography.subheadline,
             color = colors.textSecondary
         )
 
         Spacer(Modifier.height(spacing.lg))
         IOSButton(
-            text = if (passed) "Done" else "Retake",
+            text = if (passed) s.common.done else s.exam.retake,
             onClick = if (passed) onDone else onRetake,
             modifier = Modifier.fillMaxWidth()
         )
         if (passed) {
             Spacer(Modifier.height(spacing.xs))
             IOSButton(
-                text = "Retake anyway",
+                text = s.exam.retakeAnyway,
                 onClick = onRetake,
                 variant = IOSButtonVariant.GHOST,
                 modifier = Modifier.fillMaxWidth()

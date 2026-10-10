@@ -47,6 +47,8 @@ import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.ui.glass.glassContentColor
 import com.germanflow.app.ui.glass.lightweightGlass
 import com.germanflow.app.ui.glass.liquidGlass
+import com.germanflow.app.ui.i18n.AppStrings
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /**
@@ -108,17 +110,34 @@ private val Tab.icon: ImageVector
     }
 
 /**
+ * Visible label, read from the string table so the bar's chrome language
+ * is data-driven like the rest of the app (the enum is not composable, so
+ * it cannot read [LocalStrings] itself — this is where Tab → s.nav.* lives).
+ */
+private fun Tab.label(s: AppStrings): String = when (this) {
+    Tab.HOME -> s.nav.home
+    Tab.LEARN -> s.nav.learn
+    Tab.VOCAB -> s.nav.vocab
+    Tab.EXAM -> s.nav.exam
+    Tab.PROFILE -> s.nav.profile
+}
+
+/**
+ * @param selectedTab the tab derived from the current route (see
+ * `Routes.tabFor`) — null means "no tab route", a state that only occurs
+ * when the bar itself is not composed (pushed detail routes hide it).
  * @param glass true when the liquid-glass chrome is active (API 31+, glass on,
  * reduce-blur off) — selects glass surfaces over the solid fallback palette.
  */
 @Composable
 fun GlassTabBar(
-    selectedTab: Tab,
+    selectedTab: Tab?,
     onTabSelected: (Tab) -> Unit,
     glass: Boolean,
     modifier: Modifier = Modifier
 ) {
     val tick = rememberTick()
+    val strings = LocalStrings.current
     val contentColor = if (glass) glassContentColor() else IOS.colors.textPrimary
 
     Row(
@@ -147,6 +166,7 @@ fun GlassTabBar(
         Tab.entries.forEach { tab ->
             GlassTabItem(
                 tab = tab,
+                label = tab.label(strings),
                 selected = tab == selectedTab,
                 contentColor = contentColor,
                 onClick = {
@@ -161,6 +181,7 @@ fun GlassTabBar(
 @Composable
 private fun GlassTabItem(
     tab: Tab,
+    label: String,
     selected: Boolean,
     contentColor: Color,
     onClick: () -> Unit
@@ -204,7 +225,7 @@ private fun GlassTabItem(
         Icon(
             imageVector = tab.icon,
             // The visible label is already announced when selected.
-            contentDescription = if (selected) null else tab.label,
+            contentDescription = if (selected) null else label,
             tint = tint,
             modifier = Modifier
                 .size(IconSize)
@@ -219,7 +240,7 @@ private fun GlassTabItem(
             exit = fadeOut(tween(110))
         ) {
             Text(
-                text = tab.label,
+                text = label,
                 style = IOS.typography.tinyLabel,
                 color = tint,
                 fontWeight = FontWeight.SemiBold,

@@ -76,6 +76,7 @@ import com.germanflow.app.ui.components.IOSGroupedSurface
 import com.germanflow.app.ui.components.IOSRow
 import com.germanflow.app.ui.components.IOSRowDivider
 import com.germanflow.app.ui.components.pearlAtmosphere
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -86,6 +87,10 @@ private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM }
 /**
  * Profile tab — stats, achievements, concept book, exams, cloud
  * backup, and every user-facing setting.
+ *
+ * WHY strings: every label here is app chrome, so it comes from
+ * [LocalStrings] (English). German only appears inside saved-concept
+ * examples, which are learning content and stay untouched.
  */
 @Composable
 fun ProfileScreen() {
@@ -95,6 +100,7 @@ fun ProfileScreen() {
     val settings by vm.settings.collectAsState()
     val concepts by vm.concepts.collectAsState()
     val attempts by vm.attempts.collectAsState()
+    val s = LocalStrings.current
     val colors = IOS.colors
     val spacing = IOS.spacing
 
@@ -105,7 +111,12 @@ fun ProfileScreen() {
     // Backup status auto-clears after a few seconds.
     val backup = vm.backupState
     LaunchedEffect(backup) {
-        if (backup is BackupState.Success || backup is BackupState.Failed) {
+        // NotFound is terminal too — it used to be a Failed with a baked-in
+        // sentence, and must still auto-clear like the other outcomes.
+        if (backup is BackupState.Success ||
+            backup is BackupState.Failed ||
+            backup is BackupState.NotFound
+        ) {
             delay(4000)
             vm.clearBackupResult()
         }
@@ -145,7 +156,7 @@ fun ProfileScreen() {
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Person,
-                        contentDescription = "Profile",
+                        contentDescription = s.profile.a11yProfile,
                         tint = colors.accentBlue,
                         modifier = Modifier.size(34.dp)
                     )
@@ -153,14 +164,14 @@ fun ProfileScreen() {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = vm.authUser?.let {
-                            if (it.isAnonymous) "Guest learner" else "Signed in"
-                        } ?: "Guest learner",
+                            if (it.isAnonymous) s.profile.guest else s.profile.signedIn
+                        } ?: s.profile.guest,
                         style = IOS.typography.title,
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Day ${state.user.currentStreak} streak · ${state.user.totalMinutes} min studied",
+                        text = s.profile.streakLine.format(state.user.currentStreak, state.user.totalMinutes),
                         style = IOS.typography.footnote,
                         color = colors.textSecondary
                     )
@@ -178,26 +189,26 @@ fun ProfileScreen() {
                     ) {
                         StatTile(
                             value = "${state.user.currentStreak}",
-                            label = "streak",
+                            label = s.profile.statStreak,
                             tint = colors.accentAmber,
                             icon = Icons.Rounded.LocalFireDepartment,
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
                             value = "${state.user.totalReviews}",
-                            label = "reviews",
+                            label = s.profile.statReviews,
                             icon = Icons.Rounded.Replay,
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
                             value = "${state.user.examsPassed}",
-                            label = "exams passed",
+                            label = s.profile.statExamsPassed,
                             icon = Icons.Rounded.School,
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
                             value = "${state.user.conceptsSaved}",
-                            label = "concepts",
+                            label = s.profile.statConcepts,
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
                             modifier = Modifier.weight(1f)
                         )
@@ -207,7 +218,7 @@ fun ProfileScreen() {
         }
 
         // ── Achievements ──
-        item { IOSSectionHeader(text = "Achievements", icon = Icons.Rounded.EmojiEvents) }
+        item { IOSSectionHeader(text = s.profile.achievements, icon = Icons.Rounded.EmojiEvents) }
         item {
             val badges = Badges.compute(state.user, state.sectionsDone, state.user.examsPassed)
             Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
@@ -226,12 +237,12 @@ fun ProfileScreen() {
         }
 
         // ── Concept book ──
-        item { IOSSectionHeader(text = "Concept book", icon = Icons.AutoMirrored.Rounded.MenuBook) }
+        item { IOSSectionHeader(text = s.profile.conceptBook, icon = Icons.AutoMirrored.Rounded.MenuBook) }
         item {
             IOSGroupedList {
                 IOSGroupedSurface {
                     IOSRow(
-                        label = "Saved concepts",
+                        label = s.profile.savedConcepts,
                         value = "${concepts.size}",
                         icon = Icons.Rounded.Bookmark,
                         iconTint = colors.accentIndigo,
@@ -270,7 +281,7 @@ fun ProfileScreen() {
                     if (concepts.isEmpty()) {
                         IOSRowDivider()
                         IOSRow(
-                            label = "Save concepts from exam questions",
+                            label = s.profile.saveConceptsHint,
                             icon = Icons.Rounded.BookmarkBorder,
                             iconTint = colors.textSecondary,
                             showChevron = false
@@ -282,14 +293,18 @@ fun ProfileScreen() {
 
         // ── Exams ──
         if (attempts.isNotEmpty()) {
-            item { IOSSectionHeader(text = "Exam history", icon = Icons.Rounded.History) }
+            item { IOSSectionHeader(text = s.profile.examHistory, icon = Icons.Rounded.History) }
             item {
                 IOSGroupedList {
                     IOSGroupedSurface {
                         attempts.take(5).forEachIndexed { i, attempt ->
                             if (i > 0) IOSRowDivider()
+                            // The stored id is chrome ("chapter_01"); only the label
+                            // template is English — the chapter itself is JSON content.
+                            val suffix = attempt.chapterId.removePrefix("chapter_")
                             IOSRow(
-                                label = attempt.chapterId.replace("chapter_", "Chapter ").ifBlank { "Exam" },
+                                label = if (suffix.isBlank()) s.profile.examFallback
+                                else s.profile.chapterLabel.format(suffix),
                                 value = "${attempt.scorePercent}% ${if (attempt.passed) "✓" else "·"}",
                                 icon = Icons.Rounded.Quiz,
                                 iconTint = if (attempt.passed) colors.accentPrimary else colors.accentAmber,
@@ -302,50 +317,65 @@ fun ProfileScreen() {
         }
 
         // ── Cloud backup ──
-        item { IOSSectionHeader(text = "Cloud backup", icon = Icons.Rounded.Cloud) }
+        item { IOSSectionHeader(text = s.profile.cloudBackup, icon = Icons.Rounded.Cloud) }
         item {
             val statusText = when (val b = vm.backupState) {
-                is BackupState.Working -> b.label
-                is BackupState.Success -> b.message
+                is BackupState.Working -> when (b.kind) {
+                    BackupState.Step.BACKUP -> s.profile.backupBackingUp
+                    BackupState.Step.FETCH -> s.profile.backupFetching
+                    BackupState.Step.RESTORE -> s.profile.backupRestoring
+                }
+                // FETCH resolves to Idle or NotFound, never Success — but the
+                // enum forces a branch, so it mirrors the in-progress copy
+                // rather than inventing a third outcome.
+                is BackupState.Success -> when (b.kind) {
+                    BackupState.Step.BACKUP -> s.profile.backupSuccess
+                    BackupState.Step.FETCH -> s.profile.backupFetching
+                    BackupState.Step.RESTORE -> s.profile.backupRestored
+                }
+                // "No backup exists" is an expected outcome with its own copy,
+                // not an error sentence.
+                is BackupState.NotFound -> s.profile.backupNone
+                // Arbitrary data-layer text (auth/network) — not translatable.
                 is BackupState.Failed -> b.message
                 BackupState.Idle -> vm.lastBackupAt?.let {
-                    "Last backup: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))}"
-                } ?: "Progress is stored on this device"
+                    s.profile.lastBackup.format(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)))
+                } ?: s.profile.deviceOnly
             }
             IOSGroupedList(footer = statusText) {
                 IOSGroupedSurface {
                     if (vm.authUser == null) {
                         IOSRow(
-                            label = "Sign in for backup",
-                            value = "Off",
+                            label = s.profile.signInForBackup,
+                            value = s.profile.off,
                             icon = Icons.Rounded.CloudUpload,
                             iconTint = colors.accentBlue,
                             onClick = vm::signIn
                         )
                         IOSRowDivider()
                         IOSRow(
-                            label = "Keeps streak & progress safe",
+                            label = s.profile.keepsSafe,
                             icon = Icons.Rounded.Security,
                             iconTint = colors.accentPrimary,
                             showChevron = false
                         )
                     } else {
                         IOSRow(
-                            label = "Back up now",
+                            label = s.profile.backupNow,
                             icon = Icons.Rounded.Cloud,
                             iconTint = colors.accentBlue,
                             onClick = vm::backup
                         )
                         IOSRowDivider()
                         IOSRow(
-                            label = "Restore from cloud",
+                            label = s.profile.restoreCloud,
                             icon = Icons.Rounded.CloudDownload,
                             iconTint = colors.accentIndigo,
                             onClick = vm::prepareRestore
                         )
                         IOSRowDivider()
                         IOSRow(
-                            label = "Sign out",
+                            label = s.profile.signOut,
                             icon = Icons.AutoMirrored.Rounded.Logout,
                             iconTint = colors.accentDestructive,
                             onClick = vm::signOut
@@ -356,16 +386,16 @@ fun ProfileScreen() {
         }
 
         // ── Settings ──
-        item { IOSSectionHeader(text = "Settings", icon = Icons.Rounded.Settings) }
+        item { IOSSectionHeader(text = s.profile.settings, icon = Icons.Rounded.Settings) }
         item {
-            IOSGroupedList(footer = "Dynamic blur follows Reduce Motion — turn it off on low-end devices.") {
+            IOSGroupedList(footer = s.profile.blurFooter) {
                 IOSGroupedSurface {
                     IOSRow(
-                        label = "Appearance",
+                        label = s.profile.appearance,
                         value = when (settings.themeMode) {
-                            ThemeMode.SYSTEM -> "System"
-                            ThemeMode.LIGHT -> "Light"
-                            else -> "Dark"
+                            ThemeMode.SYSTEM -> s.profile.themeSystem
+                            ThemeMode.LIGHT -> s.profile.themeLight
+                            else -> s.profile.themeDark
                         },
                         icon = Icons.Rounded.Palette,
                         iconTint = colors.accentIndigo,
@@ -375,7 +405,7 @@ fun ProfileScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
                             IOSRow(
-                                label = "Reduce dynamic blur",
+                                label = s.profile.reduceBlur,
                                 icon = Icons.Rounded.BlurOn,
                                 iconTint = colors.accentBlue,
                                 showChevron = false
@@ -389,8 +419,8 @@ fun ProfileScreen() {
                     }
                     IOSRowDivider()
                     IOSRow(
-                        label = "Daily goal",
-                        value = "${settings.dailyGoalMinutes} min",
+                        label = s.profile.dailyGoal,
+                        value = s.common.min.format(settings.dailyGoalMinutes),
                         icon = Icons.Rounded.Flag,
                         iconTint = colors.accentPrimary,
                         onClick = { dialog = ProfileDialog.GOAL }
@@ -400,12 +430,12 @@ fun ProfileScreen() {
         }
 
         item {
-            IOSGroupedList(footer = "A gentle nudge at the time you choose. Re-arms after reboot when the app opens.") {
+            IOSGroupedList(footer = s.profile.reminderFooter) {
                 IOSGroupedSurface {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
                             IOSRow(
-                                label = "Daily reminder",
+                                label = s.profile.dailyReminder,
                                 icon = Icons.Rounded.Notifications,
                                 iconTint = colors.accentAmber,
                                 showChevron = false
@@ -431,7 +461,7 @@ fun ProfileScreen() {
                     if (settings.reminderEnabled) {
                         IOSRowDivider()
                         IOSRow(
-                            label = "Reminder time",
+                            label = s.profile.reminderTime,
                             value = "%02d:%02d".format(settings.reminderHour, settings.reminderMinute),
                             icon = Icons.Rounded.Schedule,
                             iconTint = colors.accentAmber,
@@ -443,12 +473,12 @@ fun ProfileScreen() {
         }
 
         // ── About ──
-        item { IOSSectionHeader(text = "About", icon = Icons.Rounded.Info) }
+        item { IOSSectionHeader(text = s.profile.about, icon = Icons.Rounded.Info) }
         item {
-            IOSGroupedList(footer = "GermanFlow · curriculum from the public content repo.") {
+            IOSGroupedList(footer = s.profile.aboutFooter) {
                 IOSGroupedSurface {
                     IOSRow(
-                        label = "Version",
+                        label = s.profile.version,
                         value = appVersion(),
                         icon = Icons.Rounded.Info,
                         iconTint = colors.accentBlue,
@@ -456,8 +486,8 @@ fun ProfileScreen() {
                     )
                     IOSRowDivider()
                     IOSRow(
-                        label = "Content",
-                        value = "Bundled + OTA",
+                        label = s.profile.contentSource,
+                        value = s.profile.contentBundledOta,
                         icon = Icons.AutoMirrored.Rounded.MenuBook,
                         iconTint = colors.accentIndigo,
                         showChevron = false
@@ -472,13 +502,13 @@ fun ProfileScreen() {
     when (dialog) {
         ProfileDialog.THEME -> IOSAlertDialog(
             onDismiss = { dialog = null },
-            title = "Appearance",
-            message = "Choose how GermanFlow looks."
+            title = s.profile.appearance,
+            message = s.profile.appearanceMessage
         ) {
             listOf(
-                ThemeMode.SYSTEM to "System",
-                ThemeMode.LIGHT to "Light",
-                ThemeMode.DARK to "Dark"
+                ThemeMode.SYSTEM to s.profile.themeSystem,
+                ThemeMode.LIGHT to s.profile.themeLight,
+                ThemeMode.DARK to s.profile.themeDark
             ).forEach { (mode, label) ->
                 AlertAction(
                     label = if (settings.themeMode == mode) "$label ✓" else label,
@@ -489,17 +519,21 @@ fun ProfileScreen() {
                     }
                 )
             }
-            AlertAction(label = "Cancel", onClick = { dialog = null })
+            AlertAction(label = s.common.cancel, onClick = { dialog = null })
         }
 
         ProfileDialog.GOAL -> IOSAlertDialog(
             onDismiss = { dialog = null },
-            title = "Daily goal",
-            message = "How long do you want to study each day?"
+            title = s.profile.dailyGoal,
+            message = s.profile.goalMessage
         ) {
             listOf(10, 15, 20, 30, 60).forEach { minutes ->
                 AlertAction(
-                    label = if (settings.dailyGoalMinutes == minutes) "$minutes min ✓" else "$minutes min",
+                    label = if (settings.dailyGoalMinutes == minutes) {
+                        s.common.min.format(minutes) + " ✓"
+                    } else {
+                        s.common.min.format(minutes)
+                    },
                     emphasised = settings.dailyGoalMinutes == minutes,
                     onClick = {
                         vm.setDailyGoal(minutes)
@@ -507,13 +541,13 @@ fun ProfileScreen() {
                     }
                 )
             }
-            AlertAction(label = "Cancel", onClick = { dialog = null })
+            AlertAction(label = s.common.cancel, onClick = { dialog = null })
         }
 
         ProfileDialog.REMINDER_TIME -> IOSAlertDialog(
             onDismiss = { dialog = null },
-            title = "Reminder time",
-            message = "When should we nudge you?"
+            title = s.profile.reminderTime,
+            message = s.profile.reminderMessage
         ) {
             listOf(7 to 0, 12 to 0, 19 to 0, 21 to 0).forEach { (h, m) ->
                 val label = "%02d:%02d".format(h, m)
@@ -527,22 +561,23 @@ fun ProfileScreen() {
                     }
                 )
             }
-            AlertAction(label = "Cancel", onClick = { dialog = null })
+            AlertAction(label = s.common.cancel, onClick = { dialog = null })
         }
 
         ProfileDialog.RESTORE_CONFIRM -> {
             val snapshot = vm.restorePreview
             IOSAlertDialog(
                 onDismiss = { vm.dismissRestore(); dialog = null },
-                title = "Restore backup?",
+                title = s.profile.restoreTitle,
                 message = snapshot?.let {
-                    "Replaces this device's progress with your backup from " +
+                    s.profile.restoreMessage.format(
                         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                            .format(Date(it.savedAt)) + "."
-                } ?: "No backup selected.",
+                            .format(Date(it.savedAt))
+                    )
+                } ?: s.profile.noBackupSelected,
                 actions = {
                     AlertAction(
-                        label = "Restore",
+                        label = s.profile.restore,
                         emphasised = true,
                         enabled = snapshot != null,
                         onClick = {
@@ -550,7 +585,7 @@ fun ProfileScreen() {
                             dialog = null
                         }
                     )
-                    AlertAction(label = "Cancel", onClick = { vm.dismissRestore(); dialog = null })
+                    AlertAction(label = s.common.cancel, onClick = { vm.dismissRestore(); dialog = null })
                 }
             )
         }

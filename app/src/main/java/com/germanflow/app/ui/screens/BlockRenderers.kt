@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +47,8 @@ import com.germanflow.app.data.content.models.WritingBlock
 import com.germanflow.app.data.progress.ExerciseAnswer
 import com.germanflow.app.data.progress.ExerciseGrader
 import com.germanflow.app.ui.components.IOSCard
+import com.germanflow.app.ui.i18n.BlockStrings
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /**
@@ -97,7 +101,8 @@ fun BlockContent(
 private fun NoteContent(block: NoteBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
-    val style = noteStyle(block.variant)
+    val s = LocalStrings.current
+    val style = noteStyle(block.variant, s.block)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -146,11 +151,16 @@ private fun NoteContent(block: NoteBlock) {
 
 private data class NoteStyle(val glyph: String, val label: String, val tint: Color)
 
-private fun noteStyle(variant: String): NoteStyle = when (variant.uppercase()) {
-    "USAGE" -> NoteStyle("📘", "Usage note", Color(0xFF5856D6))
-    "CULTURE" -> NoteStyle("🏛", "Culture note", Color(0xFF007AFF))
-    "MISTAKE" -> NoteStyle("⚠️", "Common mistake", Color(0xFFFF3B30))
-    else -> NoteStyle("💡", "Tip", Color(0xFFFF9500))
+/**
+ * Labels come from the chrome string table rather than being baked in:
+ * the variant is content, but "Usage note" is UI chrome and has to follow
+ * the app language, not the lesson JSON.
+ */
+private fun noteStyle(variant: String, strings: BlockStrings): NoteStyle = when (variant.uppercase()) {
+    "USAGE" -> NoteStyle("📘", strings.noteUsage, Color(0xFF5856D6))
+    "CULTURE" -> NoteStyle("🏛", strings.noteCulture, Color(0xFF007AFF))
+    "MISTAKE" -> NoteStyle("⚠️", strings.noteMistake, Color(0xFFFF3B30))
+    else -> NoteStyle("💡", strings.noteTip, Color(0xFFFF9500))
 }
 
 // ── LESSON_PAGE ───────────────────────────────────────────────────
@@ -164,7 +174,8 @@ private fun noteStyle(variant: String): NoteStyle = when (variant.uppercase()) {
 private fun LessonPageContent(block: LessonPageBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
-    val style = lessonStyle(block.variant)
+    val s = LocalStrings.current
+    val style = lessonStyle(block.variant, s.block)
     val isRoleplay = block.variant.equals("ROLEPLAY", ignoreCase = true)
     var shownTurns by remember(block.id) {
         mutableIntStateOf(if (isRoleplay) 1 else block.turns.size)
@@ -234,7 +245,7 @@ private fun LessonPageContent(block: LessonPageBlock) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(IOS.spacing.radiusSm))
-                        .background(colors.fillTertiary.copy(alpha = 0.6f), RoundedCornerShape(IOS.spacing.radiusSm))
+                        .background(colors.fillMid, RoundedCornerShape(IOS.spacing.radiusSm))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -244,7 +255,7 @@ private fun LessonPageContent(block: LessonPageBlock) {
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Next line ›",
+                        text = s.block.nextLine,
                         style = IOS.typography.footnote,
                         color = colors.accentBlue,
                         fontWeight = FontWeight.SemiBold
@@ -275,13 +286,14 @@ private fun LessonPageContent(block: LessonPageBlock) {
 
 private data class LessonStyle(val glyph: String, val label: String, val tint: Color)
 
-private fun lessonStyle(variant: String): LessonStyle = when (variant.uppercase()) {
-    "DIALOGUE" -> LessonStyle("💬", "Dialogue", Color(0xFF007AFF))
-    "GRAMMAR" -> LessonStyle("📐", "Grammar", Color(0xFF5856D6))
-    "VOCAB" -> LessonStyle("🔤", "Vocabulary", Color(0xFF007A5A))
-    "PRONUNCIATION" -> LessonStyle("🔊", "Pronunciation", Color(0xFFFF9500))
-    "ROLEPLAY" -> LessonStyle("🎭", "Roleplay", Color(0xFFAF52DE))
-    else -> LessonStyle("📖", "Reading", Color(0xFF30B0C7))
+/** Flavour names are UI chrome (see [noteStyle]); the variant itself is content. */
+private fun lessonStyle(variant: String, strings: BlockStrings): LessonStyle = when (variant.uppercase()) {
+    "DIALOGUE" -> LessonStyle("💬", strings.lessonDialogue, Color(0xFF007AFF))
+    "GRAMMAR" -> LessonStyle("📐", strings.lessonGrammar, Color(0xFF5856D6))
+    "VOCAB" -> LessonStyle("🔤", strings.lessonVocab, Color(0xFF007A5A))
+    "PRONUNCIATION" -> LessonStyle("🔊", strings.lessonPronunciation, Color(0xFFFF9500))
+    "ROLEPLAY" -> LessonStyle("🎭", strings.lessonRoleplay, Color(0xFFAF52DE))
+    else -> LessonStyle("📖", strings.lessonReading, Color(0xFF30B0C7))
 }
 
 // ── EXAMPLES ──────────────────────────────────────────────────────
@@ -291,6 +303,7 @@ private fun lessonStyle(variant: String): LessonStyle = when (variant.uppercase(
 private fun ExamplesContent(block: ExamplesBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     if (block.title.isNotBlank()) {
         Text(
@@ -301,7 +314,7 @@ private fun ExamplesContent(block: ExamplesBlock) {
         )
     } else {
         Text(
-            text = if (block.variant.equals("PHRASE_LIST", true)) "Phrases" else "Examples",
+            text = if (block.variant.equals("PHRASE_LIST", true)) s.block.phrases else s.block.examples,
             style = IOS.typography.caption,
             color = colors.textTertiary
         )
@@ -323,12 +336,17 @@ private fun PairListCard(items: List<com.germanflow.app.data.content.models.Voca
                     .padding(vertical = spacing.xs),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                // `weight` without `fill = false`: the German side is forced into
+                // its share of the row so its long compound words wrap inside the
+                // card. `fill = false` sized it to its intrinsic width instead,
+                // which let "Geschwindigkeitsbegrenzung" shove the English gloss
+                // off the edge of the card.
                 Text(
                     text = pair.german,
                     style = IOS.typography.body,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = pair.english,
@@ -349,6 +367,7 @@ private fun PairListCard(items: List<com.germanflow.app.data.content.models.Voca
 private fun GrammarContent(block: GrammarBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     Text(
         text = block.ruleHeadline,
@@ -363,7 +382,7 @@ private fun GrammarContent(block: GrammarBlock) {
         CalloutBox(
             text = block.englishBridge,
             background = colors.accentIndigo.copy(alpha = 0.10f),
-            label = "English bridge"
+            label = s.block.englishBridge
         )
     }
 
@@ -447,9 +466,10 @@ private fun PatternContent(block: PatternBlock) {
 private fun BreakdownContent(block: BreakdownBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     Text(
-        text = "Sentence breakdown",
+        text = s.block.sentenceBreakdown,
         style = IOS.typography.caption,
         color = colors.textTertiary
     )
@@ -505,9 +525,10 @@ private fun BreakdownContent(block: BreakdownBlock) {
 private fun VocabBlockContent(block: VocabBlock, vocab: VocabBank?) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     Text(
-        text = block.title.ifBlank { "Vocabulary" },
+        text = block.title.ifBlank { s.block.vocabularyTitle },
         style = IOS.typography.headline,
         color = colors.textPrimary,
         fontWeight = FontWeight.Bold
@@ -581,13 +602,14 @@ private fun MultipleChoiceContent(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     val selected = (state.answer as? ExerciseAnswer.Choice)?.index ?: -1
     val revealed = state.revealed
     val correct = selected == block.correctIndex
 
     if (total > 0) {
         Text(
-            text = "Question $number of $total",
+            text = s.block.questionOf.format(number, total),
             style = IOS.typography.footnote,
             color = colors.textTertiary
         )
@@ -615,7 +637,7 @@ private fun MultipleChoiceContent(
     if (revealed && block.explanationEnglish.isNotBlank()) {
         IOSCard(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = if (correct) "Correct" else "Not quite",
+                text = if (correct) s.block.correct else s.block.notQuite,
                 style = IOS.typography.footnote,
                 color = if (correct) colors.accentPrimary else colors.accentDestructive,
                 fontWeight = FontWeight.SemiBold
@@ -640,6 +662,7 @@ private fun FillBlankContent(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     val values = (state.answer as? ExerciseAnswer.Typed)?.values
         ?: List(block.items.size) { "" }
     val revealed = state.revealed
@@ -653,7 +676,7 @@ private fun FillBlankContent(
         )
     }
     Text(
-        text = "Type the missing word.",
+        text = s.block.typeMissing,
         style = IOS.typography.footnote,
         color = colors.textTertiary
     )
@@ -672,7 +695,7 @@ private fun FillBlankContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(spacing.radiusSm))
-                    .background(colors.fillTertiary.copy(alpha = 0.6f), RoundedCornerShape(spacing.radiusSm))
+                    .background(colors.fillMid, RoundedCornerShape(spacing.radiusSm))
                     .padding(spacing.sm),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -706,7 +729,13 @@ private fun FillBlankContent(
             }
             if (revealed) {
                 Text(
-                    text = if (isRight) "✓ ${item.answers.first()}" else "Answer: ${item.answers.joinToString(" / ")}",
+                    // "✓ word" is a glyph plus lesson content; only the
+                    // "Answer: …" caption carries chrome words.
+                    text = if (isRight) {
+                        "✓ ${item.answers.first()}"
+                    } else {
+                        s.block.answerLabel.format(item.answers.joinToString(" / "))
+                    },
                     style = IOS.typography.footnote,
                     color = if (isRight) colors.accentPrimary else colors.accentBlue,
                     modifier = Modifier.padding(top = spacing.xxs)
@@ -728,7 +757,7 @@ private fun FillBlankContent(
             onClick = { onCommit(ExerciseAnswer.Typed(values)) }
         ) {
             Text(
-                text = "Check",
+                text = s.block.check,
                 style = IOS.typography.body,
                 color = colors.accentBlue,
                 fontWeight = FontWeight.SemiBold,
@@ -740,6 +769,7 @@ private fun FillBlankContent(
 }
 
 /** MATCH — pair each German term with its English translation. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MatchContent(
     block: ExerciseBlock,
@@ -749,6 +779,7 @@ private fun MatchContent(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     val pairs = block.pairs
     val revealed = state.revealed
     val assigned = (state.answer as? ExerciseAnswer.Matching)?.assigned
@@ -763,7 +794,7 @@ private fun MatchContent(
         )
     }
     Text(
-        text = "Tap an English word, then tap the German word it belongs to.",
+        text = s.block.matchHint,
         style = IOS.typography.footnote,
         color = colors.textTertiary
     )
@@ -779,12 +810,16 @@ private fun MatchContent(
                     .padding(vertical = spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Both sides are weighted so the pair always splits the row:
+                // a fixed 42% column left long German compounds spilling into
+                // the slot, while a fixed fraction starves them on a narrow
+                // screen. Weights re-flow the split at every width.
                 Text(
                     text = pair.german,
                     style = IOS.typography.body,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth(0.42f)
+                    modifier = Modifier.weight(1f)
                 )
                 Box(
                     modifier = Modifier
@@ -795,7 +830,7 @@ private fun MatchContent(
                                 right -> colors.accentPrimary.copy(alpha = 0.12f)
                                 wrong -> colors.accentDestructive.copy(alpha = 0.10f)
                                 chosen >= 0 -> colors.fillTertiary
-                                else -> colors.fillTertiary.copy(alpha = 0.4f)
+                                else -> colors.fillSubtle
                             },
                             RoundedCornerShape(spacing.radiusSm)
                         )
@@ -831,9 +866,14 @@ private fun MatchContent(
             val used = assigned.filter { it >= 0 }.toSet()
             pairs.indices.filter { it !in used }
         }
-        Row(
+        // Same wrapping rule as the sentence builder's pool: a Row gave every
+        // chip an equal share of one line and clipped the tail off the card,
+        // hiding words the learner still had to place.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             pool.forEach { pi ->
                 Box(
@@ -876,7 +916,7 @@ private fun MatchContent(
             onClick = { onCommit(ExerciseAnswer.Matching(assigned)) }
         ) {
             Text(
-                text = "Check",
+                text = s.block.check,
                 style = IOS.typography.body,
                 color = colors.accentBlue,
                 fontWeight = FontWeight.SemiBold,
@@ -896,6 +936,7 @@ private fun ReorderContent(
 ) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
     val builder = block.builder
 
     if (block.prompt.isNotBlank()) {
@@ -908,7 +949,7 @@ private fun ReorderContent(
     }
     if (builder == null) {
         Text(
-            text = "This exercise has no word list yet.",
+            text = s.block.noWordList,
             style = IOS.typography.footnote,
             color = colors.textTertiary
         )
@@ -940,9 +981,10 @@ private fun ReorderContent(
 private fun WritingContent(block: WritingBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     IOSCard(modifier = Modifier.fillMaxWidth()) {
-        Text("Writing", style = IOS.typography.footnote, color = colors.textSecondary)
+        Text(s.block.writing, style = IOS.typography.footnote, color = colors.textSecondary)
         if (block.promptEnglish.isNotBlank()) {
             Text(
                 text = block.promptEnglish,
@@ -964,10 +1006,11 @@ private fun WritingContent(block: WritingBlock) {
 private fun SummaryContent(block: SummaryBlock) {
     val colors = IOS.colors
     val spacing = IOS.spacing
+    val s = LocalStrings.current
 
     IOSCard(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = block.title.ifBlank { "Lesson summary" },
+            text = block.title.ifBlank { s.block.summaryTitle },
             style = IOS.typography.footnote,
             color = colors.textSecondary
         )
