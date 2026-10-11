@@ -1,12 +1,20 @@
 package com.germanflow.app.data.auth
 
+import com.germanflow.app.core.AppError
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.FirebaseGate
+import com.germanflow.app.core.Logger
 import com.germanflow.app.core.await
+import com.germanflow.app.data.cloud.AccountDeletionResult
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.AuthResult
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -91,6 +99,123 @@ class AuthRepository {
         guard("signOut") { auth().signOut() }
     }
 
+    /**
+     * Delete the Firebase Auth user — step 2 of account deletion
+     * ([com.germanflow.app.data.cloud.AccountDeletion] owns the full
+     * sequence: cloud document → this → local Room wipe).
+     *
+     * THE TRAP this method exists to survive: [FirebaseUser.delete] refuses
+     * when the session credential is stale. A phone that has been signed in
+     * for days without a fresh sign-in gets
+     * [FirebaseAuthRecentLoginRequiredException] (`ERROR_REQUIRES_RECENT_LOGIN`),
+     * which is invisible in development — every fresh test session succeeds
+     * — and then breaks exactly the user Google's policy is aimed at. It is
+     * therefore surfaced as [AccountDeletionResult.RequiresRecentLogin], a
+     * state of its own, so the screen can explain it and retry through a
+     * real re-authentication instead of showing a dead end. Flattening it
+     * into `AppError.Unknown` (which `FirebaseGate.guard` would do) is the
+     * failure mode this signature is shaped against.
+     *
+     * No raw Firebase message ever reaches the UI: the caller only ever
+     * sees the sealed type above.
+     *
+     * "Success" means *no Firebase Auth user remains under this session*.
+     * On a build with no google-services.json, or before first sign-in,
+     * there is nothing to delete — the same end state — so the caller still
+     * wipes local rows. That is what keeps deletion working in guest mode.
+     */
+    suspend fun deleteAccount(): AccountDeletionResult = withContext(Dispatchers.IO) {
+        val user = runCatching { auth().currentUser }.getOrElse {
+            // Not configured / not initialized: there is no auth user to
+            // delete, which is the state we were asked to reach anyway.
+            Logger.i(TAG, "deleteAccount: no Firebase user (${it.message})")
+            null
+        } ?: return@withContext AccountDeletionResult.Success
+
+        try {
+            user.delete().await()
+            Logger.i(TAG, "auth user deleted")
+            AccountDeletionResult.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isRecentLoginRequired(e)) {
+                Logger.w(TAG, "deleteAccount: stale credential, re-auth required")
+                AccountDeletionResult.RequiresRecentLogin
+            } else {
+                Logger.w(TAG, "deleteAccount failed", e)
+                AccountDeletionResult.Failed(authError("deleteAccount", e))
+            }
+        }
+    }
+
+    /**
+     * Prove a FRESH sign-in for the current session without changing who
+     * the user is.
+     *
+     * This is Firebase's own documented fix for the exception
+     * [deleteAccount] reports as [AccountDeletionResult.RequiresRecentLogin]:
+     * `reauthenticate()` exists precisely to reset "when did this user last
+     * sign in" while keeping the uid — and therefore everything keyed to it
+     * — untouched. A sign-out/sign-in round trip would do the same reset but
+     * swap identities, orphaning local progress, so it is never the path.
+     *
+     * Only valid for a provider already LINKED to this user (the Google
+     * account chooser supplies that credential). An anonymous session has
+     * nothing to reauthenticate with; callers link instead via
+     * [GoogleAuth.signInAndLink], which is the only fresh proof available
+     * to it.
+     */
+    suspend fun reauthenticate(idToken: String): AppResult<Unit> = withContext(Dispatchers.IO) {
+        guard("reauthenticate") {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val user = auth().currentUser ?: error("Not signed in — call signInAnonymously first")
+            user.reauthenticate(credential).await()
+            Unit
+        }
+    }
+
+    /**
+     * Whether [t] is Firebase's "sign in again first" refusal.
+     *
+     * Both the exception type AND the code string are matched, on purpose:
+     * the Android SDK throws [FirebaseAuthRecentLoginRequiredException] and
+     * reports `ERROR_REQUIRES_RECENT_LOGIN`, while most guides (and the
+     * usual shorthand) quote `ERROR_RECENT_LOGIN_REQUIRED`, which does not
+     * exist anywhere in the Android artifacts. Checking one literal and
+     * getting it wrong would silently turn a retryable state into "delete
+     * failed" on every old session — precisely the bug that is invisible
+     * until it ships.
+     */
+    private fun isRecentLoginRequired(t: Throwable): Boolean =
+        t is FirebaseAuthRecentLoginRequiredException ||
+            (t as? FirebaseAuthException)?.errorCode.let {
+                it == ERROR_REQUIRES_RECENT_LOGIN || it == ERROR_RECENT_LOGIN_REQUIRED
+            }
+
+    /**
+     * Same mapping as [FirebaseGate], but run AFTER [isRecentLoginRequired]
+     * — `guard()` would fold the recent-login case into `AppError.Unknown`
+     * and the typed branch would become unreachable.
+     *
+     * [FirebaseNetworkException] is matched explicitly because offline is
+     * the normal state of a phone: it is NOT an `IOException`, so the
+     * generic gate never recognised it, and the UI must be able to say
+     * "you're offline, nothing was deleted" rather than "unknown error".
+     */
+    private fun authError(what: String, e: Exception): AppError = when {
+        e is IllegalStateException || e is ClassNotFoundException ->
+            AppError.Unavailable("$what: Firebase not configured", e)
+        e is FirebaseNetworkException || e is IOException ->
+            AppError.Network("$what failed: ${e.message}", e)
+        // The code is the useful part of an auth failure; the message is
+        // often a sentence addressed to a developer, never to a learner.
+        e is FirebaseAuthException ->
+            AppError.Unknown("$what failed: ${e.errorCode}", e)
+        else ->
+            AppError.Unknown("$what failed: ${e.message}", e)
+    }
+
     private fun com.google.firebase.auth.FirebaseUser.toAuthUser() = AuthUser(
         uid = uid,
         isAnonymous = isAnonymous,
@@ -100,4 +225,14 @@ class AuthRepository {
         email = email,
         displayName = displayName
     )
+
+    private companion object {
+        const val TAG = "Auth"
+
+        /** What the Android SDK actually reports (see isRecentLoginRequired). */
+        const val ERROR_REQUIRES_RECENT_LOGIN = "ERROR_REQUIRES_RECENT_LOGIN"
+
+        /** What every guide quotes — never present on Android, matched anyway. */
+        const val ERROR_RECENT_LOGIN_REQUIRED = "ERROR_RECENT_LOGIN_REQUIRED"
+    }
 }

@@ -40,7 +40,10 @@ data class AppStrings(
     val block: BlockStrings = BlockStrings(),
     val nav: NavStrings = NavStrings(),
     val onboarding: OnboardingStrings = OnboardingStrings(),
-    val concepts: ConceptsStrings = ConceptsStrings()
+    val concepts: ConceptsStrings = ConceptsStrings(),
+    val reminder: ReminderStrings = ReminderStrings(),
+    val legal: LegalStrings = LegalStrings(),
+    val consent: ConsentStrings = ConsentStrings()
 )
 
 /** Buttons and units shared across screens. */
@@ -222,6 +225,44 @@ data class ProfileStrings(
     val continueWithGoogle: String = "Continue with Google",
     val signedInAs: String = "Signed in as %s",
     val connectingGoogle: String = "Connecting to Google…",
+
+    /**
+     * Account deletion — a Play Store policy requirement, not a nice-to-have.
+     * The copy is blunt on purpose: "delete" alone is read as "sign out" by
+     * most people, and this destroys a cloud backup permanently.
+     */
+    val deleteAccount: String = "Delete account",
+    val deleteAccountFooter: String = "Permanently removes your backup and your account. This cannot be undone.",
+    val deleteTitle: String = "Delete your account?",
+    val deleteBody: String = "This permanently deletes your cloud backup and your German+ account. Progress on this device is cleared too. This cannot be undone.",
+    val deleteConfirm: String = "Delete everything",
+    val deleting: String = "Deleting…",
+    val deleted: String = "Account deleted",
+
+    /**
+     * Deletion copy for states the generic string cannot honestly cover.
+     *
+     * A guest has no cloud backup, so claiming "your backup will be
+     * deleted" would be false for them; an offline or refused delete must
+     * say that NOTHING was removed, because the opposite reading is that
+     * their progress is gone when it is not.
+     */
+    val deleteGuestBody: String = "This permanently clears your progress on this device. This cannot be undone.",
+    val deleteGuestFooter: String = "Clears your progress on this device. This cannot be undone.",
+    val deleteRecentLoginBody: String = "For your security, Google needs you to confirm it’s you before this account can be deleted. Nothing has been removed yet.",
+    val deleteOfflineBody: String = "You’re offline, so nothing was deleted. Your progress is still here — try again when you’re connected.",
+    val deleteFailedBody: String = "That didn’t finish — your account may not be fully deleted. Please try again.",
+    val exportFailed: String = "Couldn’t save the file. Please try again.",
+
+    /** GDPR portability — the snapshot JSON is already a complete export. */
+    val exportData: String = "Download my data",
+    val exportFooter: String = "Saves a copy of your progress, streak and saved concepts as a file.",
+    val exporting: String = "Preparing file…",
+    val exported: String = "Data saved to your files",
+    val analyticsSection: String = "Privacy",
+    val analyticsToggle: String = "Share anonymous usage analytics",
+    val analyticsFooter: String = "Helps us see which lessons work. No advertising, nothing sold, and nothing leaves your device if this is off.",
+    val openPrivacy: String = "Privacy Policy",
     val settings: String = "Settings",
     val blurFooter: String = "Dynamic blur follows Reduce Motion — turn it off on low-end devices.",
     val appearance: String = "Appearance",
@@ -352,6 +393,74 @@ data class ConceptsStrings(
     val undo: String = "Undo",
     val deleted: String = "Concept deleted",
     val a11yDelete: String = "Delete concept"
+)
+
+/**
+ * The daily nudge — the ONLY user-visible chrome generated outside a
+ * composable, so it cannot use `LocalStrings.current` and is read with
+ * [Strings.load] instead (see ReminderReceiver).
+ *
+ * Channel name and description are included because Android renders them
+ * verbatim in system settings, which makes them exactly as user-visible
+ * as the notification itself. Android caches channels after first
+ * creation, so a locale change won't rename an existing channel — that is
+ * a platform limitation, not a bug here.
+ */
+@Serializable
+data class ReminderStrings(
+    val title: String = "Time for German!",
+    val body: String = "Your daily reviews are waiting for you.",
+    val channelName: String = "Daily reminders",
+    val channelDescription: String = "A gentle nudge to keep your streak alive."
+)
+
+/** One heading-and-paragraphs block of the privacy policy. */
+@Serializable
+data class LegalSection(
+    val heading: String,
+    val paragraphs: List<String> = emptyList()
+)
+
+/**
+ * Privacy policy.
+ *
+ * DELIBERATELY has no compiled-in English default, unlike every other
+ * group in this file: the fields fall back to empty and the screen shows a
+ * "read it online" state instead. A privacy policy that can silently go
+ * stale is a legal liability, and a stale one is invisible — a missing
+ * section is not. Google Play requires a HOSTED URL regardless, so the
+ * in-app copy is a convenience layer over it and must never be treated as
+ * the source of truth.
+ */
+@Serializable
+data class LegalStrings(
+    val privacyTitle: String = "Privacy Policy",
+    val privacyUpdated: String = "Last updated %s",
+    val privacyLink: String = "Open policy online",
+    /**
+     * Shown when [sections] is empty — the deliberate fallback for a policy
+     * that could not be read, rather than a blank screen or a stale
+     * compiled-in copy.
+     */
+    val policyUnavailableTitle: String = "Policy unavailable",
+    val policyUnavailableBody: String = "This copy of the privacy policy could not be loaded. The online version is always the current one.",
+    val sections: List<LegalSection> = emptyList()
+)
+
+/**
+ * First-run analytics consent (GDPR).
+ *
+ * Analytics is the only thing gated here — backup, content sync and every
+ * learning feature work identically either way. A consent wall that also
+ * blocks the product is not consent.
+ */
+@Serializable
+data class ConsentStrings(
+    val title: String = "Your privacy",
+    val body: String = "German+ uses analytics to understand which lessons work. Nothing is sold or shared with advertisers, and no analytics runs unless you allow it.",
+    val accept: String = "Allow analytics",
+    val decline: String = "Not now",
+    val footer: String = "You can change this later in Profile."
 )
 
 /**

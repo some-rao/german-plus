@@ -33,6 +33,12 @@ object Routes {
      */
     const val CONCEPTS = "concepts"
 
+    /**
+     * Privacy policy — pushed detail, tab bar hides. Reachable from Profile's
+     * About section and from the analytics consent prompt.
+     */
+    const val PRIVACY = "privacy"
+
     const val ARG_CHAPTER = "chapterId"
     const val ARG_SECTION = "sectionId"
 

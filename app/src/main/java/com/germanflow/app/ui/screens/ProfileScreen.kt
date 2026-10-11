@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.School
@@ -69,6 +71,8 @@ import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.AlertAction
 import com.germanflow.app.ui.components.AlertRule
+import com.germanflow.app.ui.components.IOSButton
+import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSAlertDialog
 import com.germanflow.app.ui.components.IOSSectionHeader
@@ -83,11 +87,12 @@ import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 import kotlinx.coroutines.delay
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM }
+private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM, DELETE_CONFIRM }
 
 /**
  * Profile tab — stats, achievements, concept book, exams, account,
@@ -136,6 +141,24 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
     ) { granted ->
         if (granted) {
             vm.setReminder(true, settings.reminderHour, settings.reminderMinute)
+        }
+    }
+
+    // GDPR export. CreateDocument makes the system picker open the "save as"
+    // flow and hand back a Uri we may write to for this result only — no
+    // storage permission, which matters because the manifest deliberately
+    // declares just INTERNET and POST_NOTIFICATIONS. A dismissed picker
+    // returns null and is a silent no-op: "not now" is not an error.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) vm.exportTo(uri) }
+
+    // Export status auto-clears like the backup status line.
+    val export = vm.exportState
+    LaunchedEffect(export) {
+        if (export is ExportState.Done || export is ExportState.Failed) {
+            delay(4000)
+            vm.clearExportResult()
         }
     }
 
@@ -376,6 +399,76 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
                             icon = Icons.AutoMirrored.Rounded.Logout,
                             iconTint = colors.accentDestructive,
                             onClick = vm::signOut
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Data export (GDPR right to portability) ──
+        // Deliberately INSIDE the Account section, before deletion: export
+        // and delete are the two data rights a user comes here for, and the
+        // order is "take a copy first, destroy second". It also has to live
+        // somewhere that exists for guests — the cloud backup section's rows
+        // do not — because a guest's progress is their data too.
+        item {
+            val statusText = when (vm.exportState) {
+                ExportState.Working -> s.profile.exporting
+                ExportState.Done -> s.profile.exported
+                // This branch owns its own copy — the data layer sends a
+                // typed reason, never a sentence.
+                is ExportState.Failed -> s.profile.exportFailed
+                ExportState.Idle -> s.profile.exportFooter
+            }
+            IOSGroupedList(footer = statusText) {
+                IOSGroupedSurface {
+                    IOSRow(
+                        label = s.profile.exportData,
+                        icon = Icons.Rounded.SaveAlt,
+                        iconTint = colors.accentPrimary,
+                        onClick = { exportLauncher.launch(suggestedExportName()) }
+                    )
+                }
+            }
+        }
+
+        // ── Account deletion ──
+        // Its own group, below sign-out and OUTSIDE every branch of the
+        // identity group above: Play requires the deletion path to exist for
+        // every account shape (guest, Google-linked, and a build with no
+        // Google at all), and its footer must claim a cloud backup only when
+        // one actually exists.
+        item {
+            IOSGroupedList(
+                footer = if (vm.authUser?.isGoogleLinked == true) {
+                    s.profile.deleteAccountFooter
+                } else {
+                    s.profile.deleteGuestFooter
+                }
+            ) {
+                IOSGroupedSurface {
+                    // A filled destructive block rather than a red label row:
+                    // this is the one control on the screen that must not be
+                    // mis-tapped into, and iOS fills destructive buttons in
+                    // contexts where the tap is the start of a chain.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.md)
+                    ) {
+                        IOSButton(
+                            text = s.profile.deleteAccount,
+                            variant = IOSButtonVariant.DESTRUCTIVE,
+                            onClick = { dialog = ProfileDialog.DELETE_CONFIRM },
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = colors.onAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         )
                     }
                 }
@@ -639,6 +732,126 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
             )
         }
 
+        ProfileDialog.DELETE_CONFIRM -> {
+            val del = vm.deletionState
+
+            // Success is a beat, not a destination: show "Account deleted",
+            // then hand back a Profile that is already reset to the guest
+            // state behind the dialog (the wipe emptied the same flows).
+            LaunchedEffect(del) {
+                if (del is DeleteState.Success) {
+                    delay(1600)
+                    vm.dismissDeletion()
+                    dialog = null
+                }
+            }
+
+            // Copy splits on whether a cloud backup actually exists: for an
+            // anonymous or signed-out session, deleteBody's claim about
+            // destroying a cloud backup would be a promise we cannot keep
+            // (most users never link Google).
+            val body = when (del) {
+                DeleteState.Working -> s.profile.deleting
+                DeleteState.Success -> null
+                DeleteState.NeedsRecentLogin -> s.profile.deleteRecentLoginBody
+                is DeleteState.Failed -> when (del.reason) {
+                    DeleteState.Reason.OFFLINE -> s.profile.deleteOfflineBody
+                    DeleteState.Reason.UNAVAILABLE,
+                    DeleteState.Reason.UNKNOWN -> s.profile.deleteFailedBody
+                }
+                DeleteState.Idle ->
+                    if (vm.authUser?.isGoogleLinked == true) s.profile.deleteBody
+                    else s.profile.deleteGuestBody
+            }
+
+            IOSAlertDialog(
+                // Never dismiss mid-run: an irreversible operation has no
+                // cancel once it has started, and pretending otherwise
+                // would show a state the run has not reached.
+                onDismiss = {
+                    if (del !is DeleteState.Working) {
+                        vm.dismissDeletion()
+                        dialog = null
+                    }
+                },
+                title = if (del is DeleteState.Success) s.profile.deleted
+                else s.profile.deleteTitle,
+                message = body,
+                actions = {
+                    when (del) {
+                        // Running: an inert Cancel, so the dialog reads as
+                        // "this cannot be interrupted" instead of hanging
+                        // with nothing on it.
+                        DeleteState.Working ->
+                            AlertAction(label = s.common.cancel, onClick = {}, enabled = false)
+
+                        DeleteState.Success ->
+                            AlertAction(
+                                label = s.common.done,
+                                emphasised = true,
+                                onClick = {
+                                    vm.dismissDeletion()
+                                    dialog = null
+                                }
+                            )
+
+                        // Stale credential — offer the re-authentication
+                        // that actually unblocks it, not the same tap.
+                        DeleteState.NeedsRecentLogin -> {
+                            AlertAction(
+                                label = if (vm.googleSignInBusy) s.profile.connectingGoogle
+                                else s.profile.continueWithGoogle,
+                                emphasised = true,
+                                enabled = !vm.googleSignInBusy,
+                                onClick = { vm.retryDeletion(appContext) }
+                            )
+                            AlertAction(
+                                label = s.common.cancel,
+                                onClick = {
+                                    vm.dismissDeletion()
+                                    dialog = null
+                                }
+                            )
+                        }
+
+                        is DeleteState.Failed -> {
+                            AlertAction(
+                                label = s.common.tryAgain,
+                                destructive = true,
+                                onClick = vm::deleteAccount
+                            )
+                            AlertAction(
+                                label = s.common.cancel,
+                                onClick = {
+                                    vm.dismissDeletion()
+                                    dialog = null
+                                }
+                            )
+                        }
+
+                        // The real confirmation: red, irreversible wording,
+                        // and Cancel is the bold (default) action — an
+                        // accidental tap lands on the safe one.
+                        DeleteState.Idle -> {
+                            AlertAction(
+                                label = s.profile.deleteConfirm,
+                                destructive = true,
+                                onClick = vm::deleteAccount
+                            )
+                            AlertAction(
+                                label = s.common.cancel,
+                                emphasised = true,
+                                onClick = {
+                                    vm.dismissDeletion()
+                                    dialog = null
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
         null -> Unit
     }
 
@@ -753,3 +966,16 @@ private fun calendarAt(hour: Int, minute: Int): Calendar =
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
+
+/**
+ * Suggested filename for the save-as sheet — dated, because the exports
+ * people actually keep are the ones they can tell apart a month later.
+ *
+ * Locale.US, not the default: a date inside a FILENAME must never pick up
+ * locale-specific separators or week numbering, whatever the phone is set
+ * to. `CreateDocument` shows this verbatim and the user can edit it.
+ */
+private fun suggestedExportName(): String =
+    "germanplus-backup-" +
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) +
+        ".json"

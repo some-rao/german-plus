@@ -33,6 +33,7 @@ import com.germanflow.app.ui.glass.backdrop.backdrops.layerBackdrop
 import com.germanflow.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.germanflow.app.ui.glass.isGlassSupported
 import com.germanflow.app.ui.glass.rememberIosOverscrollFactory
+import com.germanflow.app.ui.legal.LegalScreen
 import com.germanflow.app.ui.screens.ExamScreen
 import com.germanflow.app.ui.screens.ExamSessionScreen
 import com.germanflow.app.ui.screens.HomeScreen
@@ -247,6 +248,14 @@ private fun ShellContent(
                 // because [Routes.tabFor] returns null for it.
                 composable(Routes.CONCEPTS) {
                     ConceptsScreen(onBack = { navController.popBackStack() })
+                }
+
+                // Privacy policy — same plain-push shape as CONCEPTS. This is
+                // the destination Profile's About/privacy rows link to; the
+                // first-run consent prompt reads the same screen before the
+                // shell exists (see MainActivity / ui/legal/ConsentScreen).
+                composable(Routes.PRIVACY) {
+                    LegalScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

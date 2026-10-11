@@ -1,18 +1,22 @@
 package com.germanflow.app.ui.screens
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.germanflow.app.core.Analytics
+import com.germanflow.app.core.AppError
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
 import com.germanflow.app.core.ReminderScheduler
 import com.germanflow.app.data.auth.AuthUser
 import com.germanflow.app.data.auth.GoogleAuth
 import com.germanflow.app.data.auth.GoogleSignInResult
+import com.germanflow.app.data.cloud.AccountDeletion
+import com.germanflow.app.data.cloud.AccountDeletionResult
 import com.germanflow.app.data.cloud.ProgressSnapshot
 import com.germanflow.app.data.db.ExamAttemptEntity
 import com.germanflow.app.data.db.SavedConceptEntity
@@ -20,6 +24,7 @@ import com.germanflow.app.data.db.UserStateEntity
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.di.AppContainer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ProfileUiState(
     val user: UserStateEntity = UserStateEntity(),
@@ -62,6 +68,79 @@ sealed interface BackupState {
     enum class Step { BACKUP, FETCH, RESTORE }
 }
 
+/**
+ * Account deletion status as *data*, not as English copy — the same rule
+ * [BackupState] documents, and deliberately a SEPARATE type: deletion has
+ * an outcome backup can never have ([NeedsRecentLogin]), and reusing
+ * [BackupState] would give that branch nowhere to live.
+ *
+ * No branch carries a sentence. The screen picks the string, which is what
+ * lets the copy differ between "there is a cloud backup" and "there is only
+ * this device" without the data layer knowing either exists.
+ */
+sealed interface DeleteState {
+    /** Nothing in flight — the confirmation dialog has not been acted on. */
+    data object Idle : DeleteState
+
+    /** Cloud → auth → local wipe running. Not cancellable. */
+    data object Working : DeleteState
+
+    /** Everything is gone; the UI resets to the signed-out guest state. */
+    data object Success : DeleteState
+
+    /**
+     * Firebase wants a fresh credential before it will delete the user.
+     * The account and its local data are INTACT — this state exists so the
+     * screen can offer the Google re-authentication retry instead of a
+     * generic error the user can only fail at.
+     */
+    data object NeedsRecentLogin : DeleteState
+
+    /** Stopped early; [reason] is enough to choose honest copy. */
+    data class Failed(val reason: Reason) : DeleteState
+
+    /** WHY it failed, never the exception text — Firebase messages stay put. */
+    enum class Reason {
+        /** No connection (or Firebase unreachable): nothing was deleted. */
+        OFFLINE,
+
+        /** Optional backend absent — deletion reduced to "no account here". */
+        UNAVAILABLE,
+
+        /** Anything else, including the local wipe failing after the rest went. */
+        UNKNOWN
+    }
+}
+
+/**
+ * Data export (GDPR portability) status. Same reasoning as [DeleteState]:
+ * typed outcomes so the screen owns every word shown to the user.
+ *
+ * Cancel is not a state: backing out of the system file picker leaves the
+ * state at [Idle], which renders as the plain footer — a dismissed picker
+ * is not an event worth telling anyone about.
+ */
+sealed interface ExportState {
+    data object Idle : ExportState
+
+    /** Snapshot built (or building) and the picked file being written. */
+    data object Working : ExportState
+
+    /** Written — auto-clears like the backup status line. */
+    data object Done : ExportState
+
+    /** Could not produce or write the file; [reason] picks the sentence. */
+    data class Failed(val reason: Reason) : ExportState
+
+    enum class Reason {
+        /** Room snapshot could not be read/encoded. */
+        READ,
+
+        /** The chosen destination refused the write. */
+        WRITE
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
@@ -69,11 +148,31 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         private set
     var backupState by mutableStateOf<BackupState>(BackupState.Idle)
         private set
-    /** Null until a backup happens this session. */
+    /**
+     * Last SUCCESSFUL upload — seeded from settings in [init], so the
+     * "Last backup" line survives a restart instead of going blank every
+     * time the app is reopened. Null only when the preference has never
+     * been written, i.e. this user has genuinely never backed up.
+     */
     var lastBackupAt by mutableStateOf<Long?>(null)
         private set
     var restorePreview by mutableStateOf<ProgressSnapshot?>(null)
         private set
+
+    /** See [DeleteState] — typed so the screen never renders raw error text. */
+    var deletionState by mutableStateOf<DeleteState>(DeleteState.Idle)
+        private set
+
+    /** See [ExportState]. */
+    var exportState by mutableStateOf<ExportState>(ExportState.Idle)
+        private set
+
+    /**
+     * Deletion is one ordered operation (cloud → auth → local) that must
+     * exist exactly once, so it lives behind its own object rather than in
+     * this ViewModel; only the UI outcome belongs here.
+     */
+    private val accountDeletion = AccountDeletion(c.database, c.auth)
 
     /**
      * Whether Google sign-in is even possible on this build.
@@ -124,12 +223,16 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             c.auth.observeAuthState().collect { authUser = it }
         }
-        // Re-arm the daily reminder on every app start (alarms die on reboot).
+        // Re-arm the daily reminder on every app start (alarms die on reboot),
+        // and seed the "Last backup" line from the persisted timestamp so it
+        // is correct from the first frame rather than only after this session
+        // happens to back up.
         viewModelScope.launch {
             val s = c.settings.settings.first()
             if (s.reminderEnabled) {
                 ReminderScheduler.schedule(c.appContext, s.reminderHour, s.reminderMinute)
             }
+            if (s.lastBackupAt > 0L) lastBackupAt = s.lastBackupAt
         }
     }
 
@@ -205,6 +308,117 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         authUser = null
     }
 
+    // ── Account deletion ─────────────────────────────────────────
+
+    /**
+     * Run the one-shot deletion (cloud document → Firebase Auth user →
+     * local Room wipe) and translate the typed result into [DeleteState].
+     *
+     * Every branch is a value: the screen decides what to say, so a raw
+     * Firebase message can never reach the user. On success this also drops
+     * the account-derived UI state (last-backup timestamp included — that
+     * document no longer exists) so Profile reads as a fresh guest session
+     * rather than as a signed-out screen still quoting a dead backup.
+     */
+    fun deleteAccount() {
+        if (deletionState is DeleteState.Working || deletionState is DeleteState.Success) return
+        deletionState = DeleteState.Working
+        viewModelScope.launch {
+            deletionState = when (val r = accountDeletion.delete()) {
+                is AccountDeletionResult.Success -> {
+                    authUser = null
+                    backupState = BackupState.Idle
+                    restorePreview = null
+                    lastBackupAt = null
+                    launchSetting { c.settings.setLastBackupAt(0L) }
+                    Logger.i(TAG, "account deleted")
+                    DeleteState.Success
+                }
+                is AccountDeletionResult.RequiresRecentLogin -> DeleteState.NeedsRecentLogin
+                is AccountDeletionResult.Failed -> DeleteState.Failed(reasonFor(r.error))
+            }
+        }
+    }
+
+    /**
+     * Close the deletion dialog and forget the attempt. Refused while
+     * [DeleteState.Working]: abandoning an irreversible operation halfway
+     * through would leave the UI claiming a state the run has not reached.
+     */
+    fun dismissDeletion() {
+        if (deletionState is DeleteState.Working) return
+        deletionState = DeleteState.Idle
+    }
+
+    /**
+     * The retry behind [DeleteState.NeedsRecentLogin]: prove a fresh
+     * sign-in, then run the deletion again.
+     *
+     * Two routes, because the two session shapes can prove "still me" in
+     * different ways:
+     *
+     *  • Google-linked → [GoogleAuth.requestGoogleIdToken] +
+     *    [com.germanflow.app.data.auth.AuthRepository.reauthenticate].
+     *    Reauthentication is Firebase's own
+     *    documented fix for `ERROR_REQUIRES_RECENT_LOGIN`: it resets the
+     *    sign-in clock while keeping the uid, so nothing keyed to it is
+     *    orphaned. Re-linking here would be a no-op — the provider is
+     *    already linked — which is why [GoogleAuth.signInAndLink] alone
+     *    cannot be the only route.
+     *
+     *  • Anonymous → [GoogleAuth.signInAndLink]. An anonymous session has
+     *    no credential to reauthenticate with, so linking a fresh Google
+     *    credential is the only fresh proof available to it (and it keeps
+     *    the anonymous uid, so local progress stays attached).
+     *
+     * A dismissed chooser is silent: it leaves [DeleteState.NeedsRecentLogin]
+     * standing, because backing out is a "not now", not a failure.
+     */
+    fun retryDeletion(context: Context) {
+        if (googleSignInBusy || deletionState !is DeleteState.NeedsRecentLogin) return
+        googleSignInBusy = true
+        viewModelScope.launch {
+            try {
+                if (c.auth.currentUser()?.isGoogleLinked == true) {
+                    when (val token = GoogleAuth.requestGoogleIdToken(context)) {
+                        GoogleSignInResult.Cancelled -> return@launch
+                        is GoogleSignInResult.Failed -> {
+                            deletionState = DeleteState.Failed(reasonFor(token.error))
+                            return@launch
+                        }
+                        is GoogleSignInResult.Success ->
+                            when (val reauth = c.auth.reauthenticate(token.idToken)) {
+                                is AppResult.Failure -> {
+                                    deletionState = DeleteState.Failed(reasonFor(reauth.error))
+                                    return@launch
+                                }
+                                is AppResult.Success -> Unit
+                            }
+                    }
+                } else {
+                    when (val linked = GoogleAuth.signInAndLink(context, c.auth)) {
+                        GoogleSignInResult.Cancelled -> return@launch
+                        is GoogleSignInResult.Failed -> {
+                            deletionState = DeleteState.Failed(reasonFor(linked.error))
+                            return@launch
+                        }
+                        is GoogleSignInResult.Success -> Unit
+                    }
+                }
+                deleteAccount()
+            } finally {
+                googleSignInBusy = false
+            }
+        }
+    }
+
+    /** Typed failure → typed reason. The message never leaves this file. */
+    private fun reasonFor(error: AppError): DeleteState.Reason = when (error) {
+        is AppError.Network -> DeleteState.Reason.OFFLINE
+        is AppError.Unavailable -> DeleteState.Reason.UNAVAILABLE
+        else -> DeleteState.Reason.UNKNOWN
+    }
+
     // ── Backup / restore ─────────────────────────────────────────
 
     fun backup() {
@@ -214,6 +428,10 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
             backupState = when (val r = c.cloudSync.upload()) {
                 is AppResult.Success -> {
                     lastBackupAt = r.data
+                    // Persist, not just set in memory: the line must survive a
+                    // restart, and [AutoBackup] reads this same timestamp to
+                    // decide when a daily upload is next due.
+                    launchSetting { c.settings.setLastBackupAt(r.data) }
                     BackupState.Success(BackupState.Step.BACKUP)
                 }
                 is AppResult.Failure -> BackupState.Failed(r.error.message)
@@ -260,6 +478,52 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     fun clearBackupResult() {
         backupState = BackupState.Idle
+    }
+
+    // ── Data export (GDPR portability) ───────────────────────────
+
+    /**
+     * Build the snapshot and write it to [uri] — the destination the
+     * system file picker handed back.
+     *
+     * Guest-only by design: no sign-in is consulted, because export is a
+     * right over LOCAL data and a device that never had a network must be
+     * able to honour it too. The picker is launched by the screen
+     * (CreateDocument), which is what makes this permission-free — the
+     * manifest declares no storage permission and must stay that way.
+     */
+    fun exportTo(uri: Uri) {
+        if (exportState is ExportState.Working) return
+        exportState = ExportState.Working
+        viewModelScope.launch {
+            exportState = when (val json = c.cloudSync.exportJson()) {
+                is AppResult.Failure -> ExportState.Failed(ExportState.Reason.READ)
+                is AppResult.Success -> writeExport(uri, json.data)
+            }
+        }
+    }
+
+    /** Write bytes on IO — the encode itself is tiny, the sink may not be. */
+    private suspend fun writeExport(uri: Uri, json: String): ExportState =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                // SAFETY: CreateDocument returns a Uri the system just
+                // granted us write access to for this result only — no
+                // storage permission, no path handling, no scope to leak.
+                val out = c.appContext.contentResolver.openOutputStream(uri)
+                    ?: error("No output stream for $uri")
+                out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }.fold(
+                onSuccess = { ExportState.Done },
+                onFailure = {
+                    Logger.w(TAG, "export write failed", it)
+                    ExportState.Failed(ExportState.Reason.WRITE)
+                }
+            )
+        }
+
+    fun clearExportResult() {
+        exportState = ExportState.Idle
     }
 
     // ── Settings ─────────────────────────────────────────────────

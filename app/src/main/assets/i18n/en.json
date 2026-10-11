@@ -138,6 +138,27 @@
     "continueWithGoogle": "Continue with Google",
     "signedInAs": "Signed in as %s",
     "connectingGoogle": "Connecting to Google…",
+    "deleteAccount": "Delete account",
+    "deleteAccountFooter": "Permanently removes your backup and your account. This cannot be undone.",
+    "deleteTitle": "Delete your account?",
+    "deleteBody": "This permanently deletes your cloud backup and your German+ account. Progress on this device is cleared too. This cannot be undone.",
+    "deleteConfirm": "Delete everything",
+    "deleting": "Deleting…",
+    "deleted": "Account deleted",
+    "deleteGuestBody": "This permanently clears your progress on this device. This cannot be undone.",
+    "deleteGuestFooter": "Clears your progress on this device. This cannot be undone.",
+    "deleteRecentLoginBody": "For your security, Google needs you to confirm it’s you before this account can be deleted. Nothing has been removed yet.",
+    "deleteOfflineBody": "You’re offline, so nothing was deleted. Your progress is still here — try again when you’re connected.",
+    "deleteFailedBody": "That didn’t finish — your account may not be fully deleted. Please try again.",
+    "exportFailed": "Couldn’t save the file. Please try again.",
+    "exportData": "Download my data",
+    "exportFooter": "Saves a copy of your progress, streak and saved concepts as a file.",
+    "exporting": "Preparing file…",
+    "exported": "Data saved to your files",
+    "analyticsSection": "Privacy",
+    "analyticsToggle": "Share anonymous usage analytics",
+    "analyticsFooter": "Helps us see which lessons work. No advertising, nothing sold, and nothing leaves your device if this is off.",
+    "openPrivacy": "Privacy Policy",
     "settings": "Settings",
     "blurFooter": "Dynamic blur follows Reduce Motion — turn it off on low-end devices.",
     "appearance": "Appearance",
@@ -233,5 +254,79 @@
     "undo": "Undo",
     "deleted": "Concept deleted",
     "a11yDelete": "Delete concept"
+  },
+  "reminder": {
+    "title": "Time for German!",
+    "body": "Your daily reviews are waiting for you.",
+    "channelName": "Daily reminders",
+    "channelDescription": "A gentle nudge to keep your streak alive."
+  },
+  "legal": {
+    "privacyTitle": "Privacy Policy",
+    "privacyUpdated": "Last updated %s",
+    "privacyLink": "Open policy online",
+    "policyUnavailableTitle": "Policy unavailable",
+    "policyUnavailableBody": "This copy of the privacy policy could not be loaded. The online version is always the current one.",
+    "sections": [
+      {
+        "heading": "What we collect",
+        "paragraphs": [
+          "German+ works fully without an account. Everything you learn — lessons, vocabulary reviews, exam scores and saved concepts — is stored on your device only, and is never sent anywhere unless you choose to switch on cloud backup.",
+          "If you turn on cloud backup, we store your Google account email and display name so we know which backup belongs to you, together with your learning progress: streaks, minutes studied, exam attempts, vocabulary review state and the concepts you have saved."
+        ]
+      },
+      {
+        "heading": "What we never collect",
+        "paragraphs": [
+          "No location. No contacts. No photos or files. No advertising identifiers. No data is sold, rented or shared with advertisers, and there is no advertising in this app."
+        ]
+      },
+      {
+        "heading": "Cloud backup",
+        "paragraphs": [
+          "Cloud backup is optional and off until you sign in with Google. Your backup is stored against your Google account and is encrypted in transit and at rest. Backups are never used for advertising or analytics.",
+          "You can delete your account and every trace of your backup at any time from Profile, which removes the stored data permanently and cannot be undone."
+        ]
+      },
+      {
+        "heading": "Analytics and crash reports",
+        "paragraphs": [
+          "Anonymous usage analytics are collected only if you allow them. These record things like whether a lesson was completed, whether a review was answered and whether an exam was taken. They contain no personal information and are used only to understand which parts of the course work.",
+          "You can turn analytics off at any time in Profile, and nothing is collected before you choose.",
+          "Crash reports are collected only if you allow analytics, so that failures can be fixed. They contain technical diagnostics about what the app was doing when it failed."
+        ]
+      },
+      {
+        "heading": "Reminders and preferences",
+        "paragraphs": [
+          "Your daily goal, reminder time and appearance settings are stored on your device only and are never transmitted."
+        ]
+      },
+      {
+        "heading": "Your rights",
+        "paragraphs": [
+          "You can download a copy of your learning data at any time from Profile. You can delete your account and backup from Profile. You can turn analytics off at any time. If you contact us we will correct or delete personal data we hold about you."
+        ]
+      },
+      {
+        "heading": "Children",
+        "paragraphs": [
+          "German+ is intended for anyone learning German. It contains no advertising, no chat and no way for users to contact each other. If you believe a child has provided personal data, contact us and it will be removed."
+        ]
+      },
+      {
+        "heading": "Changes",
+        "paragraphs": [
+          "If this policy changes materially, the updated version will be shown in the app before it takes effect."
+        ]
+      }
+    ]
+  },
+  "consent": {
+    "title": "Your privacy",
+    "body": "German+ uses analytics to understand which lessons work. Nothing is sold or shared with advertisers, and no analytics runs unless you allow it.",
+    "accept": "Allow analytics",
+    "decline": "Not now",
+    "footer": "You can change this later in Profile."
   }
 }

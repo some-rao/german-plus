@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.germanflow.app.R
+import com.germanflow.app.ui.i18n.Strings
 import java.util.Calendar
 
 /**
@@ -55,10 +56,16 @@ object ReminderScheduler {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
+            // Not a composable, so no LocalStrings — this is the one place
+            // in the app that has to read the string table by hand. It was
+            // hardcoded German, which meant an English UI fired a German
+            // notification: chrome belongs to the app's language, not the
+            // lesson's.
+            val reminder = Strings.load(context).reminder
             val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_flame)
-                .setContentTitle("Zeit für Deutsch!")
-                .setContentText("Deine täglichen Reviews warten auf dich.")
+                .setContentTitle(reminder.title)
+                .setContentText(reminder.body)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
@@ -70,12 +77,16 @@ class ReminderReceiver : BroadcastReceiver() {
 /** Create the notification channel once (API 26+, our minSdk). */
 fun createReminderChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        // Channel name/description are shown verbatim in system settings,
+        // so they come from the string table too — a half-translated
+        // notification is not really translated.
+        val reminder = Strings.load(context).reminder
         val channel = android.app.NotificationChannel(
             ReminderScheduler.CHANNEL_ID,
-            "Daily reminders",
+            reminder.channelName,
             android.app.NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Daily study reminder"
+            description = reminder.channelDescription
         }
         context.getSystemService(android.app.NotificationManager::class.java)
             ?.createNotificationChannel(channel)

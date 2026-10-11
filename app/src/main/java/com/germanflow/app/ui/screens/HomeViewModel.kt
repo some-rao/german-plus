@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
+import com.germanflow.app.data.cloud.AutoBackup
 import com.germanflow.app.data.content.ContentRepository
 import com.germanflow.app.data.db.SectionProgressEntity
 import com.germanflow.app.data.db.UserStateEntity
@@ -84,6 +85,10 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
      * First frame work, all idempotent:
      *  1. seed roadmap + SRS cards from bundled content
      *  2. OTA content sync (changed-files-only, offline-safe)
+     *  3. silent daily backup (signed-in users only, see [AutoBackup])
+     *
+     * Ordered deliberately: backup runs LAST so the snapshot it pushes has
+     * already had this session's seeding applied to it.
      */
     private fun bootstrap() {
         viewModelScope.launch {
@@ -118,6 +123,12 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 },
                 onFailure = { Logger.w(TAG, "content sync skipped: ${it.message}") }
             )
+
+            // 3. Silent daily backup. Runs after the sync above so the pushed
+            //    snapshot already contains this session's seeding. Every guard
+            //    inside is total, so a guest (or a phone with no Firebase
+            //    config) pays a couple of null checks and nothing else.
+            AutoBackup.runIfDue(c)
         }
     }
 

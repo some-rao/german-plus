@@ -11,6 +11,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import androidx.room.withTransaction
 
 /**
@@ -31,6 +32,19 @@ class ProgressSyncRepository(private val db: AppDatabase) {
         const val FIELD_JSON = "progress"
         const val FIELD_SAVED_AT = "savedAt"
         const val FIELD_VERSION = "version"
+
+        /**
+         * [ProgressSnapshot.codec] with prettyPrint on — the Firestore
+         * codec stays dense (bytes cost writes), this one is for a file a
+         * person will open. Everything else matches so the exported JSON
+         * decodes with the same reader as the backup.
+         */
+        val EXPORT_CODEC = Json {
+            encodeDefaults = true
+            ignoreUnknownKeys = true
+            isLenient = true
+            prettyPrint = true
+        }
     }
 
     private fun uid(): AppResult<String> {
@@ -95,6 +109,34 @@ class ProgressSyncRepository(private val db: AppDatabase) {
                 ProgressSnapshot.decode(json)
             }
         }
+    }
+
+    /**
+     * GDPR right to portability: the exact snapshot [upload] would push,
+     * as a pretty-printed JSON string for the caller to hand to a file
+     * destination picker.
+     *
+     * Deliberately auth-free. [buildSnapshot] falls back to `uid = ""`
+     * when there is no session — or no Firebase config at all — because a
+     * guest's progress, streak and saved concepts are still their personal
+     * data: export has to work offline, on a device that never signed in.
+     *
+     * [ProgressSnapshot.codec] does NOT pretty-print (kotlinx defaults
+     * `prettyPrint` to false) and it is the on-disk Firestore format, so it
+     * stays untouched; this re-encodes the same payload with a codec that
+     * is configured identically apart from prettyPrint, since the output is
+     * meant to be opened by a human rather than stored by a service.
+     * Re-encoding directly (rather than decode-then-encode) keeps the
+     * round trip lossless for any field a newer schema might add.
+     */
+    suspend fun exportJson(): AppResult<String> = when (val snapshot = buildSnapshot()) {
+        is AppResult.Failure -> snapshot
+        is AppResult.Success -> runCatching {
+            EXPORT_CODEC.encodeToString(ProgressSnapshot.serializer(), snapshot.data)
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Failure(AppError.Storage("Export encode failed: ${it.message}", it)) }
+        )
     }
 
     /**
