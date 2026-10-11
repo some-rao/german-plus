@@ -7,19 +7,37 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
 import com.germanflow.app.ui.i18n.ProvideStrings
 import com.germanflow.app.ui.navigation.GermanFlowApp
+import com.germanflow.app.ui.onboarding.OnboardingScreen
 import com.germanflow.app.ui.theme.GermanFlowTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        // installSplashScreen must run before super.onCreate; its handle
+        // also carries the keep-on-screen condition used for the gate.
+        val splash = installSplashScreen()
+
+        // First-run tour gate: null until the seen-flag has been read from
+        // DataStore. The splash stays up while it is null, so a RETURNING
+        // user never gets a frame of the tour during the disk read — the
+        // collectAsState initial value inside setContent is a plain
+        // AppSettings() whose onboardingSeen is always false, so that
+        // placeholder must never decide the gate.
+        val onboardingSeen = mutableStateOf<Boolean?>(null)
+        splash.setKeepOnScreenCondition { onboardingSeen.value == null }
+
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as GermanFlowApplication).container
@@ -45,7 +63,34 @@ class MainActivity : ComponentActivity() {
                     // correct but the JSON is never read — shipping another
                     // translation would do nothing.
                     ProvideStrings {
-                        GermanFlowApp()
+                        when (onboardingSeen.value) {
+                            // Flag not read yet: resolve the gate exactly once.
+                            // The keep-on-screen condition above holds the
+                            // splash until this assignment lands, so neither
+                            // tree ever composes on a guess.
+                            null -> LaunchedEffect(Unit) {
+                                onboardingSeen.value = runCatching {
+                                    container.settings.settings.first()
+                                    // Unreadable DataStore → treat as seen:
+                                    // never trap the user in a tour whose
+                                    // flag cannot be written either.
+                                }.getOrNull()?.onboardingSeen ?: true
+                            }
+                            // First run — and upgrading users, who never had
+                            // a tour. Skip and finish both land here.
+                            false -> OnboardingScreen(
+                                onFinished = {
+                                    // Dismiss first (skip must never wait on
+                                    // disk), then persist the flag so the
+                                    // tour can never appear twice.
+                                    onboardingSeen.value = true
+                                    lifecycleScope.launch {
+                                        container.settings.setOnboardingSeen(true)
+                                    }
+                                }
+                            )
+                            else -> GermanFlowApp()
+                        }
                     }
                 }
             }

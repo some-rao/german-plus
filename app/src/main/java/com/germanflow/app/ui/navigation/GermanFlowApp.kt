@@ -173,6 +173,16 @@ private fun ShellContent(
                                 launchSingleTop = true
                                 restoreState = true
                             }
+                        },
+                        onOpenProfile = {
+                            // Concept book lives on Profile — same tab-switch
+                            // shape as onStartReviews so Home's state is saved
+                            // and the Profile tab restores cleanly.
+                            navController.navigate(Routes.PROFILE) {
+                                popUpTo(Routes.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     )
                 }

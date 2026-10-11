@@ -38,7 +38,8 @@ data class AppStrings(
     val section: SectionStrings = SectionStrings(),
     val profile: ProfileStrings = ProfileStrings(),
     val block: BlockStrings = BlockStrings(),
-    val nav: NavStrings = NavStrings()
+    val nav: NavStrings = NavStrings(),
+    val onboarding: OnboardingStrings = OnboardingStrings()
 )
 
 /** Buttons and units shared across screens. */
@@ -57,7 +58,10 @@ data class CommonStrings(
     val approxMin: String = "~%d min",
 
     /** SRS interval preview — "1d", "6d". A duration, not a sentence. */
-    val dayInterval: String = "%dd"
+    val dayInterval: String = "%dd",
+
+    /** Generic "open this" action, e.g. the concept book nudge. */
+    val view: String = "View"
 )
 
 @Serializable
@@ -75,7 +79,29 @@ data class HomeStrings(
     val allCaughtUp: String = "All caught up",
     val reviewsKeepFresh: String = "Spaced repetition keeps them fresh",
     val newCardsUnlock: String = "New cards unlock as you learn",
-    val a11yStreak: String = "Streak"
+    val a11yStreak: String = "Streak",
+
+    /** Streak context against the personal best, a footnote in the goal card. */
+    val streakFromBest: String = "%d days from your best (%d)",
+    val streakPersonalBest: String = "Personal best!",
+
+    /** Weekly activity chart. */
+    val weeklyTitle: String = "This week",
+    val weeklySummary: String = "%d min this week",
+    val a11yWeekly: String = "Minutes studied each day this week",
+    val noActivity: String = "No study activity yet",
+
+    /**
+     * One-letter weekday labels, Monday first. A list rather than a format
+     * string because the initial differs per locale and a translator needs
+     * seven independent slots, not one pattern to fight.
+     */
+    val weekInitials: List<String> = listOf("M", "T", "W", "T", "F", "S", "S"),
+
+    /** Concept book nudge — only rendered when the count is non-zero. */
+    val conceptsHeader: String = "Concept book",
+    val conceptsSaved: String = "%d saved",
+    val conceptsHint: String = "Rules you kept from exams"
 )
 
 @Serializable
@@ -255,6 +281,34 @@ data class NavStrings(
     val vocab: String = "Vocab",
     val exam: String = "Exam",
     val profile: String = "Profile"
+)
+
+/**
+ * First-run tour — the one screen a new user sees before anything else.
+ *
+ * Deliberately four pages, not eight: the skill here is that onboarding
+ * should get a learner to their first real action, not catalogue every
+ * feature. Each page names the tab it refers to so the copy maps onto the
+ * shell they are about to see, and the last page carries the CTA rather
+ * than adding a fifth page that is only a button.
+ */
+@Serializable
+data class OnboardingStrings(
+    val skip: String = "Skip",
+    val start: String = "Start learning",
+    val progress: String = "%1\$d of %2\$d",
+
+    val welcomeTitle: String = "German, a little every day",
+    val welcomeBody: String = "Short lessons, daily word reviews and Goethe-style exams. A few minutes a day is enough to keep a streak alive.",
+
+    val learnTitle: String = "Learn in short lessons",
+    val learnBody: String = "Lessons in the Learn tab take about six minutes. Read the examples, work through the exercises and check yourself as you go.",
+
+    val vocabTitle: String = "Words that stick",
+    val vocabBody: String = "Every word you meet joins a daily deck in the Vocab tab. Spaced repetition brings it back just before you would forget it.",
+
+    val examTitle: String = "Test yourself",
+    val examBody: String = "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it."
 )
 
 /**

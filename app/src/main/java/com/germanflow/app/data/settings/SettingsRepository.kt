@@ -18,7 +18,10 @@ data class AppSettings(
     val dailyGoalMinutes: Int = 15,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
-    val reminderMinute: Int = 0
+    val reminderMinute: Int = 0,
+    // false on purpose: a fresh install AND an upgrading user (who never had
+    // a tour) both see the first-run onboarding exactly once.
+    val onboardingSeen: Boolean = false
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
@@ -38,6 +41,7 @@ class SettingsRepository(private val context: Context) {
         val REMINDER_ON = booleanPreferencesKey("reminder_enabled")
         val REMINDER_H = intPreferencesKey("reminder_hour")
         val REMINDER_M = intPreferencesKey("reminder_minute")
+        val ONBOARDING = booleanPreferencesKey("onboarding_seen")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { prefs ->
@@ -49,7 +53,8 @@ class SettingsRepository(private val context: Context) {
             dailyGoalMinutes = prefs[Keys.GOAL] ?: 15,
             reminderEnabled = prefs[Keys.REMINDER_ON] ?: false,
             reminderHour = prefs[Keys.REMINDER_H] ?: 19,
-            reminderMinute = prefs[Keys.REMINDER_M] ?: 0
+            reminderMinute = prefs[Keys.REMINDER_M] ?: 0,
+            onboardingSeen = prefs[Keys.ONBOARDING] ?: false
         )
     }
 
@@ -68,4 +73,8 @@ class SettingsRepository(private val context: Context) {
             it[Keys.REMINDER_H] = hour.coerceIn(0, 23)
             it[Keys.REMINDER_M] = minute.coerceIn(0, 59)
         }
+
+    /** One-way latch: set true when the first-run tour is skipped or finished. */
+    suspend fun setOnboardingSeen(seen: Boolean) =
+        context.settingsStore.edit { it[Keys.ONBOARDING] = seen }
 }

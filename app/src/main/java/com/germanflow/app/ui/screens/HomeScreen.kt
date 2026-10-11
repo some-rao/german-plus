@@ -1,5 +1,6 @@
 package com.germanflow.app.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,18 +28,23 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.germanflow.app.data.progress.WeekDayEntry
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSectionHeader
+import com.germanflow.app.ui.components.IOSSpringSpec
 import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.components.rememberTick
 import com.germanflow.app.di.LocalAppContainer
@@ -47,8 +53,10 @@ import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 
 /**
- * P6 Home — greeting + streak chip, daily goal ring, current lesson,
- * due reviews. Every value comes from Room/content JSON.
+ * P6 Home — greeting + streak chip, daily goal ring, weekly activity
+ * chart, current lesson, due reviews, plus the concept-book nudge that
+ * only appears once something is saved. Every value comes from
+ * Room/content JSON.
  *
  * Deliberately *no* stat-tile row and *no* achievement showcase: the
  * streak already has its own header chip and the goal ring tells the
@@ -58,7 +66,11 @@ import com.germanflow.app.ui.theme.IOS
  * user request to keep Home to four blocks.
  */
 @Composable
-fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Unit) {
+fun HomeScreen(
+    onOpenSection: (String, String) -> Unit,
+    onStartReviews: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
     val container = LocalAppContainer.current
     val vm = rememberVM { HomeViewModel(container) }
     val state by vm.state.collectAsState()
@@ -154,10 +166,75 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.Medium
                             )
+                            // Streak context as a FOOTNOTE, not a third headline:
+                            // how far today's run is from the personal best, or
+                            // that it already is the best. longestStreak == 0
+                            // means no streak history yet — render nothing.
+                            val streakNote = when {
+                                state.user.longestStreak == 0 -> null
+                                state.user.currentStreak in 1 until state.user.longestStreak ->
+                                    s.home.streakFromBest.format(
+                                        state.user.longestStreak - state.user.currentStreak,
+                                        state.user.longestStreak
+                                    )
+                                state.user.currentStreak > 0 &&
+                                    state.user.currentStreak == state.user.longestStreak ->
+                                    s.home.streakPersonalBest
+                                else -> null
+                            }
+                            if (streakNote != null) {
+                                Text(
+                                    text = streakNote,
+                                    style = IOS.typography.footnote,
+                                    color = colors.textTertiary
+                                )
+                            }
                             // No StatTile row here on purpose: the ring already
                             // shows time-on-task and StreakChip in the header
                             // owns the streak. Reviews/exam totals live on
                             // Profile, where there is room to show them.
+                        }
+                    }
+                }
+            }
+        }
+
+        // Weekly activity chart — [buildWeekWindow] (data/progress)
+        // delivers a dense 7-day window (un-studied days zero-filled), so
+        // the bars sit on real calendar spacing instead of the DAO's
+        // sparse DESC rows.
+        item {
+            Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+                IOSCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = s.home.weeklyTitle,
+                                style = IOS.typography.subheadline,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = s.home.weeklySummary.format(state.weekTotalMinutes),
+                                style = IOS.typography.footnote,
+                                color = colors.textTertiary
+                            )
+                        }
+                        // A whole week of nothing is text, not an empty
+                        // chart of seven invisible stubs.
+                        if (state.weekEmpty) {
+                            Text(
+                                text = s.home.noActivity,
+                                style = IOS.typography.body,
+                                color = colors.textTertiary,
+                                modifier = Modifier.padding(bottom = spacing.xs)
+                            )
+                        } else {
+                            WeeklyBarChart(days = state.week, goalMinutes = state.goalMinutes)
                         }
                     }
                 }
@@ -271,18 +348,146 @@ fun HomeScreen(onOpenSection: (String, String) -> Unit, onStartReviews: () -> Un
             }
         }
 
+        // Concept book nudge — rendered ONLY when something is saved: a
+        // card offering a concept book that holds zero concepts is noise,
+        // so at count == 0 the whole block is absent (that is also why
+        // [HomeSkeleton] cannot mirror it and the one-time reflow is
+        // accepted). It routes to Profile, where the concepts live.
+        if (state.conceptsSaved > 0) {
+            item { IOSSectionHeader(text = s.home.conceptsHeader) }
+            item {
+                Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+                    IOSCard(interactive = true, onClick = onOpenProfile) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = s.home.conceptsSaved.format(state.conceptsSaved),
+                                    style = IOS.typography.body,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = s.home.conceptsHint,
+                                    style = IOS.typography.footnote,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            IOSButton(
+                                text = s.common.view,
+                                onClick = onOpenProfile,
+                                variant = IOSButtonVariant.SECONDARY,
+                                height = 40.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Achievements are Profile's section, not Home's — the page ends on
-        // the reviews card (explicit user request). See [HomeSkeleton] for
-        // the matching first-frame layout.
+        // the concept-book nudge (or the reviews card when nothing is
+        // saved). See [HomeSkeleton] for the matching first-frame layout.
+    }
+}
+
+/**
+ * Fixed bar area height — the entrance animation grows bars INSIDE it,
+ * so the card's layout never reflows while they spring up.
+ */
+private val ChartBarArea = 96.dp
+
+/**
+ * 7 vertical bars, oldest first (the list is already chronological —
+ * [buildWeekWindow] guarantees that, unlike the DAO's DESC rows).
+ *
+ * Bars scale against max(goal, week peak): against the peak alone one
+ * long day would flatten the other six to slivers, against the goal
+ * alone anything over the goal would clip. Colour: goal met = success
+ * green, today = blue so the user can find themselves, everything else
+ * a muted fill token (never `fillTertiary.copy(alpha=…)` — see the
+ * warning in Color.kt).
+ *
+ * TalkBack cannot usefully read seven bars, so the row announces ONE
+ * aggregate description via clearAndSetSemantics — which also swallows
+ * the weekday initials as separate stops; the bars themselves carry no
+ * semantics of their own.
+ */
+@Composable
+private fun WeeklyBarChart(
+    days: List<WeekDayEntry>,
+    goalMinutes: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = IOS.colors
+    val spacing = IOS.spacing
+    val a11y = LocalStrings.current.home.a11yWeekly
+    val scale = maxOf(goalMinutes, days.maxOf { it.minutes }, 1)
+    // One-shot entrance: bars grow from nothing on first composition.
+    // animateFloatAsState starts AT its target and would never play an
+    // entrance, so this is an Animatable driven once from LaunchedEffect
+    // on the app's canonical iOS spring.
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, IOSSpringSpec) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = a11y },
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+    ) {
+        days.forEach { day ->
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.xxs)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ChartBarArea),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    val fraction = (day.minutes.toFloat() / scale) * entrance.value
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.62f)
+                            // 3dp stub keeps zero-minute days visible as a
+                            // floor line instead of vanishing entirely.
+                            .height(maxOf(3.dp, ChartBarArea * fraction))
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(
+                                when {
+                                    day.goalMet -> colors.accentPrimary
+                                    day.isToday -> colors.accentBlue
+                                    else -> colors.fillMid
+                                }
+                            )
+                    )
+                }
+                Text(
+                    text = day.dayLabel,
+                    style = IOS.typography.caption,
+                    color = if (day.isToday) colors.accentBlue else colors.textTertiary,
+                    fontWeight = if (day.isToday) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+        }
     }
 }
 
 /**
  * Pulsing first-frame skeleton, laid out to match the real Home page —
- * greeting + streak chip, goal card, continue card, reviews card — so
- * the transition into live content is a fill-in, not a reflow. It must
- * be edited in lockstep with [HomeScreen]: when a real block is added or
- * dropped there, the matching block changes here too.
+ * greeting + streak chip, goal card, weekly chart, continue card,
+ * reviews card — so the transition into live content is a fill-in, not
+ * a reflow. It must be edited in lockstep with [HomeScreen]: when a
+ * real block is added or dropped there, the matching block changes here
+ * too. The one deliberate exception: the concept-book card depends on
+ * the saved-concept count, which the skeleton cannot know, so it is
+ * omitted and the page accepts a one-time reflow at its END when the
+ * count is > 0.
  */
 @Composable
 private fun HomeSkeleton() {
@@ -330,10 +535,49 @@ private fun HomeSkeleton() {
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(spacing.sm)
                     ) {
-                        // Two lines only — goal label + goal message; the real
-                        // card carries no stat-tile row any more.
+                        // Two lines — goal label + goal message. The real
+                        // card may add a conditional streak footnote below
+                        // these; it is not mirrored because it is data-driven
+                        // and rare (same acceptance as the concept card).
                         SkeletonBlock(width = 110.dp, height = 16.dp)
                         SkeletonBlock(width = 170.dp, height = 26.dp)
+                    }
+                }
+            }
+        }
+
+        // Weekly chart card — header row + 7 bars, matching the real
+        // card's geometry. Bar heights are arbitrary (the skeleton cannot
+        // know the data) but the block's total height mirrors the real
+        // chart so nothing below it jumps.
+        Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
+            IOSCard {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SkeletonBlock(width = 100.dp, height = 18.dp)
+                        SkeletonBlock(width = 96.dp, height = 14.dp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        repeat(7) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(spacing.xxs)
+                            ) {
+                                SkeletonBlock(
+                                    width = 20.dp,
+                                    height = ChartBarArea,
+                                    shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                                )
+                                SkeletonBlock(width = 10.dp, height = 12.dp)
+                            }
+                        }
                     }
                 }
             }

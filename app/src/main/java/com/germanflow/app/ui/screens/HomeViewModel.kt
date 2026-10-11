@@ -7,9 +7,12 @@ import com.germanflow.app.core.Logger
 import com.germanflow.app.data.content.ContentRepository
 import com.germanflow.app.data.db.SectionProgressEntity
 import com.germanflow.app.data.db.UserStateEntity
+import com.germanflow.app.data.progress.WeekDayEntry
+import com.germanflow.app.data.progress.buildWeekWindow
 import com.germanflow.app.data.sync.ContentSyncManager
 import com.germanflow.app.data.sync.SyncOutcome
 import com.germanflow.app.di.AppContainer
+import com.germanflow.app.ui.i18n.Strings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +34,10 @@ import java.time.LocalDate
  * owns the stat tiles and badges (see [HomeScreen]). That is why there is
  * no `sectionsDone` here any more — its only consumer was the achievement
  * showcase Home no longer has.
+ *
+ * [week] is the dense, gap-filled 7-day window from [buildWeekWindow]:
+ * exactly 7 entries, chronological, so the chart never compresses days
+ * the user skipped.
  */
 data class HomeUiState(
     val loading: Boolean = true,
@@ -42,10 +49,20 @@ data class HomeUiState(
     val activeSectionId: String? = null,
     val chapterTitle: String = "",
     val sectionTitle: String = "",
-    val allSectionsLocked: Boolean = true
+    val allSectionsLocked: Boolean = true,
+    val week: List<WeekDayEntry> = emptyList(),
+    val conceptsSaved: Int = 0
 ) {
     val goalProgress: Float
         get() = if (goalMinutes <= 0) 1f else (minutesToday.toFloat() / goalMinutes).coerceIn(0f, 1f)
+
+    /** Weekly summary line — derived here so the screen cannot drift. */
+    val weekTotalMinutes: Int
+        get() = week.sumOf { it.minutes }
+
+    /** Zero across the whole window: the card shows "no activity" text. */
+    val weekEmpty: Boolean
+        get() = week.all { it.minutes == 0 }
 }
 
 private data class RoadmapInfo(
@@ -115,13 +132,38 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             }
         }
 
+    /**
+     * Dense 7-day window ending today. The DAO only returns days with a
+     * ROW, so [buildWeekWindow] re-fills un-studied days with zeros —
+     * see its KDoc for why skipping them would make the chart lie.
+     * Weekday initials come from the active string table (cached JSON,
+     * not hardcoded English letters).
+     */
+    private val weekDays: Flow<List<WeekDayEntry>> =
+        c.progress.observeRecentDays(DAYS_IN_WEEK).map { rows ->
+            buildWeekWindow(rows, LocalDate.now(), Strings.load(c.appContext).home.weekInitials)
+        }
+
     val state: StateFlow<HomeUiState> = combine(
         c.progress.observeUserState().map { it ?: UserStateEntity() },
         c.progress.observeStudyDay(today).map { it?.minutes ?: 0 },
         c.settings.settings.map { it.dailyGoalMinutes },
         c.srs.observeDueCount(),
-        combine(roadmap, titles) { info, titleMap -> info to titleMap }
-    ) { user, minutesToday, goal, due, (roadmapInfo, titleMap) ->
+        // Kotlin's typed combine() overload tops out at 5 flows and this
+        // state now needs 7 sources, so the extra two are folded in as a
+        // second nested pair (the same trick already used for roadmap +
+        // titles): group A = roadmap+titles, group B = week+concept count.
+        // Each inner combine collapses to ONE slot, keeping the outer call
+        // at its 5-source maximum. A 6+ typed overload does not exist —
+        // vararg combine() would type every source as Any and lose the
+        // compile-checked destructuring below.
+        combine(
+            combine(roadmap, titles) { info, titleMap -> info to titleMap },
+            combine(weekDays, c.progress.observeConceptCount()) { week, concepts -> week to concepts }
+        ) { roadmapGroup, weekGroup -> roadmapGroup to weekGroup }
+    ) { user, minutesToday, goal, due, (roadmapGroup, weekGroup) ->
+        val (roadmapInfo, titleMap) = roadmapGroup
+        val (week, conceptsSaved) = weekGroup
         val activeChapter = roadmapInfo.chapters.firstOrNull { it.status == "ACTIVE" }
             ?: roadmapInfo.chapters.firstOrNull()
         val sections = activeChapter?.let { ch ->
@@ -140,11 +182,16 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             activeSectionId = activeSection?.sectionId,
             chapterTitle = activeChapter?.chapterId?.let { titleMap[it].orEmpty() } ?: "",
             sectionTitle = activeSection?.sectionId?.let { titleMap[it].orEmpty() } ?: "",
-            allSectionsLocked = sections.none { it.status != "LOCKED" }
+            allSectionsLocked = sections.none { it.status != "LOCKED" },
+            week = week,
+            conceptsSaved = conceptsSaved
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     companion object {
         private const val TAG = "Home"
+
+        /** Days in Home's activity window — always a full week. */
+        private const val DAYS_IN_WEEK = 7
     }
 }

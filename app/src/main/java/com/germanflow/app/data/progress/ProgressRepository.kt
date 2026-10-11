@@ -33,6 +33,15 @@ class ProgressRepository(private val db: AppDatabase) {
 
     fun observeStudyDay(date: String): Flow<StudyDayEntity?> = db.studyDayDao().observe(date)
 
+    /**
+     * The last [days] study days, newest first — but ONLY days that have
+     * a row: a day without a study session is simply absent. Anyone
+     * charting a fixed calendar window must re-fill those gaps (see
+     * [buildWeekWindow]) or the chart silently compresses the week.
+     */
+    fun observeRecentDays(days: Int): Flow<List<StudyDayEntity>> =
+        db.studyDayDao().observeRecent(days)
+
     suspend fun studyDay(date: String): StudyDayEntity? = db.studyDayDao().get(date)
 
     /**
@@ -204,6 +213,63 @@ class ProgressRepository(private val db: AppDatabase) {
         onSuccess = { AppResult.Success(it) },
         onFailure = { AppResult.Failure(AppError.Storage("saveExamAttempt failed: ${it.message}", it)) }
     )
+}
+
+/**
+ * One slot of Home's 7-day activity window: the study row if the day
+ * had one, a zero-filled placeholder if it did not.
+ */
+data class WeekDayEntry(
+    val date: String,      // ISO yyyy-MM-dd — the same key the DB stores
+    val dayLabel: String,  // weekday initial, from the active string table
+    val minutes: Int,
+    val reviews: Int,
+    val goalMet: Boolean,
+    val isToday: Boolean
+)
+
+/**
+ * The last 7 calendar days ending [today] (today included), oldest
+ * first — dense, gap-filled, in chart order.
+ *
+ * WHY this exists: [com.germanflow.app.data.db.StudyDayDao.observeRecent]
+ * returns rows only for days the user actually studied, newest first.
+ * Mapping that straight onto 7 bars would SKIP un-studied days and
+ * silently compress the week — two sessions three days apart would
+ * render as neighbours and the chart would lie about the spacing. This
+ * function rebuilds the real calendar window from the clock's [today],
+ * looks every date up in the sparse rows, and zero-fills the gaps, so
+ * every slot is present exactly once, in chronological order, with
+ * [WeekDayEntry.isToday] flagged.
+ *
+ * Pure: the clock is a parameter ([today]) and the weekday initials
+ * come in as [weekInitials] (Monday first; [WeekDayEntry.dayLabel] is
+ * derived by day-of-week index). No Android/Compose types — JVM-testable
+ * (WeekWindowTest).
+ */
+fun buildWeekWindow(
+    rows: List<StudyDayEntity>,
+    today: LocalDate,
+    weekInitials: List<String>
+): List<WeekDayEntry> {
+    val byDate = rows.associateBy { it.date }
+    return (6 downTo 0).map { offset ->
+        val date = today.minusDays(offset.toLong())
+        val iso = StreakLogic.isoDate(date)
+        val row = byDate[iso]
+        WeekDayEntry(
+            date = iso,
+            // DayOfWeek is 1-based with Monday = 1 (ISO); -1 makes it a
+            // Monday-first index into weekInitials. getOrElse (not %)
+            // because a malformed string table with an empty list would
+            // otherwise divide by zero on chart day.
+            dayLabel = weekInitials.getOrElse((date.dayOfWeek.value - 1).mod(7)) { "?" },
+            minutes = row?.minutes ?: 0,
+            reviews = row?.reviews ?: 0,
+            goalMet = row?.goalMet ?: false,
+            isToday = offset == 0
+        )
+    }
 }
 
 private inline fun <T> Result<T>.toAppResult(message: String): AppResult<T> = fold(

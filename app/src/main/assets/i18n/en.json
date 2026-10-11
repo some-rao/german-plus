@@ -11,7 +11,8 @@
     "answer": "Answer",
     "min": "%d min",
     "approxMin": "~%d min",
-    "dayInterval": "%dd"
+    "dayInterval": "%dd",
+    "view": "View"
   },
   "home": {
     "greeting": "Good day",
@@ -27,7 +28,17 @@
     "allCaughtUp": "All caught up",
     "reviewsKeepFresh": "Spaced repetition keeps them fresh",
     "newCardsUnlock": "New cards unlock as you learn",
-    "a11yStreak": "Streak"
+    "a11yStreak": "Streak",
+    "streakFromBest": "%d days from your best (%d)",
+    "streakPersonalBest": "Personal best!",
+    "weeklyTitle": "This week",
+    "weeklySummary": "%d min this week",
+    "a11yWeekly": "Minutes studied each day this week",
+    "noActivity": "No study activity yet",
+    "weekInitials": ["M", "T", "W", "T", "F", "S", "S"],
+    "conceptsHeader": "Concept book",
+    "conceptsSaved": "%d saved",
+    "conceptsHint": "Rules you kept from exams"
   },
   "learn": {
     "title": "Learn",
@@ -187,5 +198,18 @@
     "vocab": "Vocab",
     "exam": "Exam",
     "profile": "Profile"
+  },
+  "onboarding": {
+    "skip": "Skip",
+    "start": "Start learning",
+    "progress": "%1$d of %2$d",
+    "welcomeTitle": "German, a little every day",
+    "welcomeBody": "Short lessons, daily word reviews and Goethe-style exams. A few minutes a day is enough to keep a streak alive.",
+    "learnTitle": "Learn in short lessons",
+    "learnBody": "Lessons in the Learn tab take about six minutes. Read the examples, work through the exercises and check yourself as you go.",
+    "vocabTitle": "Words that stick",
+    "vocabBody": "Every word you meet joins a daily deck in the Vocab tab. Spaced repetition brings it back just before you would forget it.",
+    "examTitle": "Test yourself",
+    "examBody": "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it."
   }
 }
