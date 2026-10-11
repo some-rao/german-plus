@@ -87,6 +87,12 @@ class SectionViewModel(
                 ?: return@launch fail("Section $sectionId not in chapter index")
             estimatedMin = ref.estimatedMin
 
+            // Reconcile the roadmap with the content tree BEFORE reading it:
+            // an OTA update can rename/add sections, and stale rows would
+            // leave this section LOCKED and its completion unrecordable
+            // (ProgressRepository.seedRoadmap has the rules).
+            c.progress.seedRoadmap(chapterId, index.number, index.sections.map { it.id })
+
             val section = when (val r = ContentRepository.loadSection(c.appContext, chapterId, ref.file)) {
                 is AppResult.Success -> r.data
                 is AppResult.Failure -> return@launch fail(r.error.message)

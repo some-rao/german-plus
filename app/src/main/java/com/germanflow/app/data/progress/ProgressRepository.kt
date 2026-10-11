@@ -45,35 +45,73 @@ class ProgressRepository(private val db: AppDatabase) {
     suspend fun studyDay(date: String): StudyDayEntity? = db.studyDayDao().get(date)
 
     /**
-     * First launch: seed the roadmap with chapter 1 and its sections —
-     * section 1 ACTIVE, the rest LOCKED. Idempotent (IGNORE insert).
+     * Reconcile the roadmap with the chapter index — idempotent, called on
+     * every Home load and before every section run.
+     *
+     * WHY reconciliation and not just seeding: content is a living tree.
+     * An OTA update can add, rename or drop sections, and a device that
+     * already has rows for the OLD shape would otherwise keep the new
+     * section ids LOCKED forever (their completion could never be recorded
+     * either, so the chapter stayed at 0 %). On a content-shape change:
+     *
+     *  - a row missing for an index section is inserted, its status derived
+     *    from the walk (the first not-done section is ACTIVE, later ones
+     *    LOCKED),
+     *  - a row whose section left the index is dropped,
+     *  - every row is re-numbered to the index order,
+     *  - stale status is repaired (a LOCKED section after all-DONE becomes
+     *    ACTIVE; an ACTIVE section behind an unfinished one becomes LOCKED),
+     *  - the chapter row is created if missing, and a wrongly-DONE chapter
+     *    is reopened until its last section is actually DONE.
      */
     suspend fun seedRoadmap(
         chapterId: String,
         chapterNumber: Int,
         sectionIds: List<String>
     ): AppResult<Unit> = runCatching {
+        if (sectionIds.isEmpty()) return@runCatching
         db.withTransaction {
-            val existing = db.chapterDao().get(chapterId)
-            if (existing == null) {
-                db.chapterDao().upsert(
+            val existing = db.sectionDao().getForChapter(chapterId).associateBy { it.sectionId }
+
+            (existing.keys - sectionIds.toSet()).forEach { staleId ->
+                db.sectionDao().deleteById(chapterId, staleId)
+            }
+
+            var allPriorDone = true
+            val reconciled = sectionIds.mapIndexed { index, id ->
+                val row = existing[id]
+                val reconciledRow = when {
+                    row != null && row.status == "DONE" ->
+                        row.copy(orderInChapter = index)
+                    row != null && allPriorDone ->
+                        row.copy(orderInChapter = index, status = "ACTIVE")
+                    row != null ->
+                        row.copy(orderInChapter = index, status = "LOCKED")
+                    else -> SectionProgressEntity(
+                        chapterId = chapterId,
+                        sectionId = id,
+                        orderInChapter = index,
+                        status = if (allPriorDone) "ACTIVE" else "LOCKED"
+                    )
+                }
+                if (reconciledRow.status != "DONE") allPriorDone = false
+                reconciledRow
+            }
+            db.sectionDao().upsertAll(reconciled)
+
+            val chapterStatus = if (reconciled.all { it.status == "DONE" }) "DONE" else "ACTIVE"
+            val chapter = db.chapterDao().get(chapterId)
+            when {
+                chapter == null -> db.chapterDao().upsert(
                     ChapterProgressEntity(
                         chapterId = chapterId,
                         number = chapterNumber,
-                        status = "ACTIVE",
+                        status = chapterStatus,
                         lastOpenedAt = System.currentTimeMillis()
                     )
                 )
-                db.sectionDao().upsertAll(
-                    sectionIds.mapIndexed { index, id ->
-                        SectionProgressEntity(
-                            chapterId = chapterId,
-                            sectionId = id,
-                            orderInChapter = index,
-                            status = if (index == 0) "ACTIVE" else "LOCKED"
-                        )
-                    }
-                )
+                chapter.status != chapterStatus ->
+                    db.chapterDao().upsert(chapter.copy(status = chapterStatus))
             }
         }
     }.toAppResult("seedRoadmap failed")
@@ -103,12 +141,23 @@ class ProgressRepository(private val db: AppDatabase) {
             ) else it }
 
             val idx = done.indexOfFirst { it.sectionId == sectionId }
-            val result = if (idx >= 0 && idx + 1 < done.size) {
+            if (idx < 0) {
+                // No row for this section: the roadmap has not been reconciled
+                // with the content tree yet (a section id that OTA renamed).
+                // Doing nothing is the safe move — the old code marked the
+                // whole chapter DONE here, which hid every remaining section.
+                Logger.w(
+                    "Progress",
+                    "completeSection: no roadmap row for $chapterId/$sectionId — run seedRoadmap first"
+                )
+                return@withTransaction
+            }
+            val result = if (idx + 1 < done.size) {
                 done.mapIndexed { i, s -> if (i == idx + 1) s.copy(status = "ACTIVE") else s }
             } else done
 
             db.sectionDao().upsertAll(result)  // insert-or-update in one call
-            if (idx < 0 || idx + 1 >= done.size) {
+            if (idx + 1 >= done.size) {
                 // chapter finished
                 val chapter = db.chapterDao().get(chapterId)
                 if (chapter != null) db.chapterDao().upsert(chapter.copy(status = "DONE"))

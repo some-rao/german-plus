@@ -54,6 +54,9 @@ interface SectionDao {
     @Upsert
     suspend fun upsertAll(entities: List<SectionProgressEntity>)
 
+    @Query("DELETE FROM sections WHERE chapterId = :chapterId AND sectionId = :sectionId")
+    suspend fun deleteById(chapterId: String, sectionId: String)
+
     @Query("DELETE FROM sections")
     suspend fun deleteAll()
 }
