@@ -324,7 +324,8 @@ data class BlockStrings(
     val writing: String = "Writing",
     val summaryTitle: String = "Lesson summary",
     val solved: String = "Solved",
-    val tapWords: String = "Tap words below…"
+    val tapWords: String = "Tap words below…",
+    val showAnswer: String = "Show answer"
 )
 
 /** Tab-bar labels ([com.germanflow.app.ui.navigation.Tab]). */

@@ -21,6 +21,9 @@ sealed interface ExerciseAnswer {
 
     /** REORDER — the builder reported a correctly arranged sentence. */
     data object Solved : ExerciseAnswer
+
+    /** REORDER gave up via "Show answer" — attempted, but worth no points. */
+    data object Skipped : ExerciseAnswer
 }
 
 /**

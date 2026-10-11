@@ -74,8 +74,8 @@ fun BlockContent(
 ) {
     when (block) {
         is NoteBlock -> NoteContent(block)
-        is LessonPageBlock -> LessonPageContent(block)
-        is ExamplesBlock -> ExamplesContent(block)
+        is LessonPageBlock -> LessonPageContent(block, vocab)
+        is ExamplesBlock -> ExamplesContent(block, vocab)
         is GrammarBlock -> GrammarContent(block)
         is PatternBlock -> PatternContent(block)
         is BreakdownBlock -> BreakdownContent(block)
@@ -96,7 +96,15 @@ fun BlockContent(
 
 // ── NOTE ──────────────────────────────────────────────────────────
 
-/** NOTE — one callout, styled by `variant`. Adding a flavour = JSON only. */
+/**
+ * NOTE — one tinted callout card, styled by `variant`.
+ *
+ * Deliberately NOT a header plus loose paragraphs: usage and culture
+ * notes read as "a bunch of lines of text" when they are not visually
+ * contained. Everything the note owns lives inside one card — a tinted
+ * header strip, the English body as short bullets, and the German
+ * examples as tinted chips — so the eye sees one object, not four.
+ */
 @Composable
 private fun NoteContent(block: NoteBlock) {
     val colors = IOS.colors
@@ -104,47 +112,94 @@ private fun NoteContent(block: NoteBlock) {
     val s = LocalStrings.current
     val style = noteStyle(block.variant, s.block)
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(style.tint.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
+    IOSCard(modifier = Modifier.fillMaxWidth()) {
+        // Header strip: glyph tile + label + title.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
         ) {
-            Text(text = style.glyph, style = IOS.typography.title)
-        }
-        Column {
-            Text(
-                text = style.label,
-                style = IOS.typography.caption,
-                color = colors.textTertiary
-            )
-            if (block.title.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(style.tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = style.glyph, style = IOS.typography.title)
+            }
+            Column {
                 Text(
-                    text = block.title,
-                    style = IOS.typography.headline,
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.Bold
+                    text = style.label.uppercase(),
+                    style = IOS.typography.tinyLabel,
+                    color = style.tint
                 )
+                if (block.title.isNotBlank()) {
+                    Text(
+                        text = block.title,
+                        style = IOS.typography.headline,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
-    }
 
-    if (block.bodyEnglish.isNotBlank()) {
-        Text(text = block.bodyEnglish, style = IOS.typography.body, color = colors.textPrimary)
-    }
-    if (block.bodyGerman.isNotBlank()) {
-        IOSCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = block.bodyGerman,
-                style = IOS.typography.title,
-                color = style.tint,
-                fontWeight = FontWeight.Medium
-            )
+        // English body: one bullet per line — authors write short lines,
+        // the card keeps them scannable instead of a wall of prose.
+        val lines = block.bodyEnglish.split("\n").filter { it.isNotBlank() }
+        if (lines.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.sm))
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                lines.forEach { line ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = "•",
+                            style = IOS.typography.body,
+                            color = style.tint,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = line,
+                            style = IOS.typography.body,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // German examples: one tinted chip per line ("·"-separated segments
+        // split too), so the German side reads as examples, not prose.
+        val germanLines = block.bodyGerman
+            .split("\n")
+            .flatMap { it.split(" · ") }
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (germanLines.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.sm))
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                germanLines.forEach { line ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(spacing.radiusSm))
+                            .background(style.tint.copy(alpha = 0.08f))
+                            .padding(horizontal = spacing.sm, vertical = spacing.xs)
+                    ) {
+                        Text(
+                            text = line,
+                            style = IOS.typography.body,
+                            color = style.tint,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -171,7 +226,7 @@ private fun noteStyle(variant: String, strings: BlockStrings): NoteStyle = when 
  * flat German/English body.
  */
 @Composable
-private fun LessonPageContent(block: LessonPageBlock) {
+private fun LessonPageContent(block: LessonPageBlock, vocab: VocabBank? = null) {
     val colors = IOS.colors
     val spacing = IOS.spacing
     val s = LocalStrings.current
@@ -280,7 +335,7 @@ private fun LessonPageContent(block: LessonPageBlock) {
     }
 
     if (block.vocabHighlight.isNotEmpty()) {
-        PairListCard(block.vocabHighlight)
+        PairListCard(block.vocabHighlight, vocab)
     }
 }
 
@@ -300,7 +355,7 @@ private fun lessonStyle(variant: String, strings: BlockStrings): LessonStyle = w
 
 /** EXAMPLES — a list of German/English pairs. */
 @Composable
-private fun ExamplesContent(block: ExamplesBlock) {
+private fun ExamplesContent(block: ExamplesBlock, vocab: VocabBank? = null) {
     val colors = IOS.colors
     val spacing = IOS.spacing
     val s = LocalStrings.current
@@ -319,11 +374,25 @@ private fun ExamplesContent(block: ExamplesBlock) {
             color = colors.textTertiary
         )
     }
-    PairListCard(block.items)
+    PairListCard(block.items, vocab)
 }
 
+/**
+ * The German/English two-column list, shared by EXAMPLES, LESSON_PAGE
+ * highlights and inline VOCAB words.
+ *
+ * Both sides are weighted 1:1 — an unweighted side is measured at its
+ * intrinsic width first, so a long English gloss ("kindergarten, nursery
+ * school") used to squeeze the German column down to one character per
+ * line, rendering the word vertically. When [vocab] is given, the chapter
+ * card's IPA rides under the German term, so every pair can carry its
+ * pronunciation.
+ */
 @Composable
-private fun PairListCard(items: List<com.germanflow.app.data.content.models.VocabPair>) {
+private fun PairListCard(
+    items: List<com.germanflow.app.data.content.models.VocabPair>,
+    vocab: VocabBank? = null
+) {
     val colors = IOS.colors
     val spacing = IOS.spacing
     if (items.isEmpty()) return
@@ -334,30 +403,48 @@ private fun PairListCard(items: List<com.germanflow.app.data.content.models.Voca
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = spacing.xs),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                // `weight` without `fill = false`: the German side is forced into
-                // its share of the row so its long compound words wrap inside the
-                // card. `fill = false` sized it to its intrinsic width instead,
-                // which let "Geschwindigkeitsbegrenzung" shove the English gloss
-                // off the edge of the card.
-                Text(
-                    text = pair.german,
-                    style = IOS.typography.body,
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = pair.german,
+                        style = IOS.typography.body,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    pronunciationOf(pair.german, vocab)?.let { ipa ->
+                        Text(
+                            text = ipa,
+                            style = IOS.typography.caption,
+                            color = colors.textTertiary,
+                            modifier = Modifier.padding(top = spacing.xxs)
+                        )
+                    }
+                }
                 Text(
                     text = pair.english,
                     style = IOS.typography.body,
                     color = colors.textSecondary,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.padding(start = spacing.md)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = spacing.md)
                 )
             }
         }
     }
+}
+
+/** Chapter-bank IPA for a pair's German side ("der Koffer" → /ˈkɔfɐ/). */
+private fun pronunciationOf(german: String, vocab: VocabBank?): String? {
+    val key = german.trim()
+    if (key.isEmpty()) return null
+    val card = vocab?.words?.firstOrNull { w ->
+        w.word.equals(key, ignoreCase = true) ||
+            listOfNotNull(w.article, w.word).joinToString(" ").equals(key, ignoreCase = true)
+    }
+    return card?.ipa?.takeIf { it.isNotBlank() }
 }
 
 // ── GRAMMAR ───────────────────────────────────────────────────────
@@ -376,7 +463,14 @@ private fun GrammarContent(block: GrammarBlock) {
         fontWeight = FontWeight.Bold
     )
     if (block.explanationEnglish.isNotBlank()) {
-        Text(text = block.explanationEnglish, style = IOS.typography.body, color = colors.textPrimary)
+        // One paragraph per line: grammar explanations are multi-paragraph
+        // teaching text (who/what/when + the rule + the trap), and a single
+        // unbroken Text reads as a wall.
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            block.explanationEnglish.split("\n").filter { it.isNotBlank() }.forEach { para ->
+                Text(text = para, style = IOS.typography.body, color = colors.textPrimary)
+            }
+        }
     }
     if (block.englishBridge.isNotBlank()) {
         CalloutBox(
@@ -384,6 +478,37 @@ private fun GrammarContent(block: GrammarBlock) {
             background = colors.accentIndigo.copy(alpha = 0.10f),
             label = s.block.englishBridge
         )
+    }
+
+    // Paradigm table: "ich bin" | "I am" rows — conjugations, pronoun
+    // charts, article tables. German left, English right.
+    if (block.examples.isNotEmpty()) {
+        IOSCard(modifier = Modifier.fillMaxWidth()) {
+            block.examples.forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = row.german,
+                        style = IOS.typography.body,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = row.english,
+                        style = IOS.typography.body,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
     }
 
     IOSCard(modifier = Modifier.fillMaxWidth()) {
@@ -555,12 +680,17 @@ private fun VocabBlockContent(block: VocabBlock, vocab: VocabBank?) {
                             Text(text = card.ipa, style = IOS.typography.caption, color = colors.textTertiary)
                         }
                     }
+                    // Weighted like the German side: an unweighted gloss is
+                    // measured first at full intrinsic width and squeezes the
+                    // German word down to vertical letters on narrow screens.
                     Text(
                         text = card.meaningsEnglish.joinToString(", "),
                         style = IOS.typography.body,
                         color = colors.textSecondary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.padding(start = spacing.md)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = spacing.md)
                     )
                 }
             }
@@ -965,10 +1095,32 @@ private fun ReorderContent(
         )
         if (state.revealed) {
             Spacer(Modifier.height(spacing.sm))
+            val solved = state.answer is ExerciseAnswer.Solved
             Text(
-                text = "✓ ${builder.solutionWords.joinToString(" ")}",
+                // "✓ …" only for a real solve — a give-up shows the answer
+                // plainly, without claiming the points it did not earn.
+                text = if (solved) {
+                    "✓ ${builder.solutionWords.joinToString(" ")}"
+                } else {
+                    builder.solutionWords.joinToString(" ")
+                },
                 style = IOS.typography.footnote,
-                color = colors.accentPrimary
+                color = if (solved) colors.accentPrimary else colors.textSecondary
+            )
+        } else {
+            // Give-up escape hatch: Continue stays locked until an attempt is
+            // committed, so a stuck learner needs a way out that is not "keep
+            // guessing forever". Gives up the points, unlocks the lesson.
+            Spacer(Modifier.height(spacing.sm))
+            Text(
+                text = s.block.showAnswer,
+                style = IOS.typography.footnote,
+                color = colors.accentBlue,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onCommit(ExerciseAnswer.Skipped) }
             )
         }
     }

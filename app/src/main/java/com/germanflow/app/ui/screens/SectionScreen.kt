@@ -118,9 +118,10 @@ private fun LoadedRunner(
     val exercises = remember(section.blocks) { section.blocks.filterIsInstance<ExerciseBlock>() }
     val exerciseIndex = block?.let { b -> exercises.indexOfFirst { it.id == b.id } } ?: -1
     val state = block?.let { vm.blockState(it.id) } ?: BlockState()
-    val isUnrevealedChoice = block is ExerciseBlock &&
-        block.variant.equals("MULTIPLE_CHOICE", ignoreCase = true) &&
-        !state.revealed
+    // Every exercise family requires a committed attempt before Continue
+    // unlocks. MCQ used to be the only gated variant, so fill-blank, match
+    // and reorder could be walked straight past and silently scored 0.
+    val needsAttempt = block is ExerciseBlock && !state.revealed
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailTopBar(
@@ -183,10 +184,10 @@ private fun LoadedRunner(
             IOSButton(
                 text = when {
                     vm.atDone -> s.common.finish
-                    isUnrevealedChoice -> s.common.answer
+                    needsAttempt -> s.common.answer
                     else -> s.common.continueLabel
                 },
-                enabled = !isUnrevealedChoice,
+                enabled = !needsAttempt,
                 onClick = {
                     if (vm.atDone) vm.finish(onFinished) else vm.goNext()
                 },

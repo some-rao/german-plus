@@ -207,6 +207,13 @@ data class GrammarBlock(
     val englishBridge: String = "",
     val targetSentenceGerman: String = "",
     val targetSentenceEnglish: String = "",
+    /**
+     * Paradigm rows rendered as a two-column table (German | English):
+     * conjugation charts ("ich bin" | "I am"), pronoun tables, article
+     * grids. The teaching payload for a grammar page lives here — one
+     * rule sentence cannot carry a conjugation.
+     */
+    val examples: List<VocabPair> = emptyList(),
     val builder: SentenceBuilder? = null
 ) : Block {
     override val type: String = BlockType.GRAMMAR
