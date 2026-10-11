@@ -208,7 +208,7 @@ should carry a `concept`** — that is what feeds the learner's concept book
 | `VOCAB` | `CARD_SET` | `wordIds` **or** inline `words` |
 | `EXERCISE` | `MULTIPLE_CHOICE` `FILL_BLANK` `MATCH` `REORDER` | `prompt`, `points > 0` |
 | `WRITING` | `WORD_POOL` | `promptEnglish`, `solutionWords`, `wordPool` |
-| `SUMMARY` | `RECAP` | `bullets` |
+| ~~`SUMMARY`~~ | ~~`RECAP`~~ | **retired — do not author** (the app renders its own completion card; a content recap on top of it was rejected in review) |
 
 Every block also needs `id`, **unique within its file**.
 
@@ -229,11 +229,18 @@ Every block also needs `id`, **unique within its file**.
 { "type": "EXAMPLES", "variant": "PHRASE_LIST", "id": "s1ex1",
   "title": "Nachfragen", "items": [ { "german": "Wo wohnen Sie?", "english": "Where do you live?" } ] }
 
-// Grammar rule + optional drag-and-drop builder
+// Grammar rule + paradigm table + optional drag-and-drop builder
 { "type": "GRAMMAR", "variant": "RULE", "id": "s1g1",
-  "ruleHeadline": "Modalverb + Infinitiv am Ende",
-  "explanationEnglish": "…", "englishBridge": "In English you'd say …",
-  "targetSentenceGerman": "Ich möchte einen Kaffee trinken.", "targetSentenceEnglish": "I'd like to drink a coffee.",
+  "ruleHeadline": "sein: ich bin, du bist, er ist …",
+  "explanationEnglish": "sein means be. German changes the word with the person.\nLearn the six forms as one block: ich bin, du bist, er/sie/es ist, wir sind, ihr seid, sie/Sie sind.\nEnglish uses one word (are/is) for most of them. German does not.",
+  "englishBridge": "In English you'd say …",
+  "targetSentenceGerman": "Ich bin Student. Du bist neu hier.", "targetSentenceEnglish": "I am a student. You are new here.",
+  "examples": [ { "german": "ich bin", "english": "I am" },
+                { "german": "du bist", "english": "you are (informal)" },
+                { "german": "er/sie/es ist", "english": "he/she/it is" },
+                { "german": "wir sind", "english": "we are" },
+                { "german": "ihr seid", "english": "you all are" },
+                { "german": "sie/Sie sind", "english": "they are / you are (formal)" } ],
   "builder": { "fixedPrefix": "Ich", "solutionWords": ["möchte", "Kaffee", "trinken"],
                "wordPool": ["möchte", "Kaffee", "trinken", "ein", "einen"] } }
 
@@ -284,10 +291,40 @@ Every block also needs `id`, **unique within its file**.
   "solutionWords": ["Heute", "stehe", "ich", "um", "sieben", "auf"],
   "wordPool": ["Heute", "stehe", "ich", "um", "sieben", "acht", "auf", "an"] }
 
-// Recap cap
-{ "type": "SUMMARY", "variant": "RECAP", "id": "s1_sum",
-  "title": "Was du jetzt kannst", "bullets": [ "Uhrzeit: Es ist acht Uhr.", "…" ] }
+// SUMMARY is retired — do NOT author it. The app ends every section with
+// its own completion card; a JSON recap on top of that was rejected.
 ```
+
+### Block house style — the four rules reviewers reject most
+
+1. **`NOTE` = one card, short lines.** `bodyEnglish` is 2–4 **lines**
+   separated by `\n` (each ≤ ~18 words — the app renders one bullet per
+   line). `bodyGerman` is 1–4 **example lines** separated by `\n` (each
+   rendered as its own tinted chip). Never one long paragraph, never a
+   wall of German prose.
+2. **`LESSON_PAGE` `VOCAB` = no German-only walls.** `bodyGerman` must
+   never be a run-on list of German words. Put every word of the page in
+   `vocabHighlight` as `{ "german": "der Koffer", "english": "suitcase" }`
+   — the app looks the German side up in `vocab.json` and prints its IPA
+   under it automatically, so write the *exact* `article + word` (or bare
+   word) form that exists in the chapter's `vocab.json`. `bodyEnglish` is
+   1–2 short orientation sentences.
+3. **`GRAMMAR` teaches the forms, not a label.** A grammar block whose
+   explanation is one sentence is a rejected block. Required shape:
+   - `ruleHeadline` — the topic ("sein: ich bin, du bist, er ist …");
+   - `explanationEnglish` — 3–6 `\n`-separated lines that actually teach:
+     what the concept is, the full paradigm or rule, and the common trap.
+     For verbs: all persons (ich/du/es/Sie) with their endings. For nouns:
+     article, gender, capitalisation, plural. For sentences: word order
+     and why;
+   - `examples` — the paradigm itself as table rows
+     (`german`: "ich bin" | `english`: "I am"), one row per person/form —
+     this is the part learners screenshot;
+   - `englishBridge` — one line, the false friend with English;
+   - `builder` — when word order is the point.
+   A `LESSON_PAGE` `GRAMMAR` variant is orientation only; the teaching
+   lives in `GRAMMAR` blocks that follow it.
+4. **SUMMARY: never.** See above.
 
 ---
 
@@ -320,6 +357,13 @@ Content warnings (not fatal, but fix them):
 * `MATCH` with fewer than 2 pairs
 * verb card without `regular`
 * unknown `variant` (falls back to default styling)
+* a `SUMMARY` block — retired family, delete it
+* `GRAMMAR` with neither `examples` nor `builder` — grammar must show
+  its forms (a paradigm table) or practise them (a builder)
+* `NOTE` with a single-line `bodyEnglish` over ~160 chars — split it
+  into short `\n`-separated lines (one bullet each)
+* `LESSON_PAGE` `VOCAB` with a `bodyGerman` but no `vocabHighlight` —
+  German-only text walls are rejected; put the words in `vocabHighlight`
 
 ---
 
@@ -349,14 +393,14 @@ Content warnings (not fatal, but fix them):
 
 ```
 1  LESSON_PAGE DIALOGUE | READING     ← open with real source material
-2  NOTE CULTURE / USAGE               ← the register or culture point it shows
-3  LESSON_PAGE VOCAB                  ← core words, vocabHighlight
-4  LESSON_PAGE GRAMMAR or BREAKDOWN   ← the rule, in English first
-5  GRAMMAR RULE (builder)  ·  optional
+1  NOTE CULTURE / USAGE               ← the register or culture point it shows
+1  LESSON_PAGE VOCAB                  ← core words, every one in vocabHighlight
+1  LESSON_PAGE GRAMMAR (orientation)  ← what the rule is about, in English
+1  GRAMMAR RULE                       ← the teaching: explanation + examples table
+   … + builder when word order is the point
 1–2 PATTERN FORMULA                   ← reusable frames with substitutions
 1  WRITING WORD_POOL                  ← optional
 2–3 EXERCISE (mix variants)           ← every one with explanationEnglish
-1  SUMMARY RECAP                      ← 3–5 bullets, German-first
 ```
 
 **Chapter:** 3–4 sections · vocab bank covering **every** word a `VOCAB`
@@ -369,7 +413,7 @@ block references plus the chapter's headline words (~15–30 cards) · exam with
 |---|---|---|
 | chapter | `chapter_NN` | `chapter_02` |
 | section | `sN_<slug>` | `s1_zeit` |
-| block | `<section prefix><n>` | `s1p1`, `s1_n1`, `s1pat1`, `s1g1`, `s1q1`, `s1_sum` |
+| block | `<section prefix><n>` | `s1p1`, `s1_n1`, `s1pat1`, `s1g1`, `s1q1`, `s1bd1` |
 | exam block | `q<n>` / `q<n>_<kind>` | `q1`, `q3_reorder` |
 | vocab card | `w_<lemma>` | `w_uhr`, `w_heissen` |
 
@@ -435,11 +479,13 @@ If you can run tools/curriculum/validate.py, do it and repair all errors.
   "blocks": [
     { "type": "LESSON_PAGE", "variant": "READING", "id": "s1p1",
       "headline": "…", "bodyGerman": "…", "bodyEnglish": "…" },
+    { "type": "GRAMMAR", "variant": "RULE", "id": "s1g1",
+      "ruleHeadline": "…",
+      "explanationEnglish": "Line one: the idea.\nLine two: the rule.\nLine three: the trap.",
+      "examples": [ { "german": "ich bin", "english": "I am" } ] },
     { "type": "EXERCISE", "variant": "MULTIPLE_CHOICE", "id": "s1q1",
       "points": 2, "prompt": "…", "options": ["…", "…", "…"], "correctIndex": 0,
-      "explanationEnglish": "…" },
-    { "type": "SUMMARY", "variant": "RECAP", "id": "s1_sum",
-      "title": "Was du jetzt kannst", "bullets": ["…"] }
+      "explanationEnglish": "…" }
   ]
 }
 ```
