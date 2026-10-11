@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 2,
+  "chapterId": "chapter_02",
+  "title": "Kapitel 2 — Goethe-Test",
+  "timeLimitMin": 10,
+  "passPercent": 70,
+  "blocks": [
+    {
+      "type": "LESSON_PAGE",
+      "variant": "READING",
+      "id": "q0_intro",
+      "headline": "Im Sportclub",
+      "bodyGerman": "»Was machst du gern?«\n»Ich jogge gern. Wann gehen wir?«\n»Am Freitag?«",
+      "bodyEnglish": "Read the exchange, then answer the questions. Every question saves a concept to your concept book."
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "MULTIPLE_CHOICE",
+      "id": "q1",
+      "points": 2,
+      "topic": "Ja-/Nein-Frage",
+      "passage": "Wähle die richtige Frage:",
+      "prompt": "Which yes/no question is correct?",
+      "options": [
+        "Wir gehen am Montag ins Kino.",
+        "Gehen wir am Montag ins Kino?",
+        "Am Montag gehen wir ins Kino?"
+      ],
+      "correctIndex": 1,
+      "explanationEnglish": "A yes/no question starts with the conjugated verb. 'Wir gehen' becomes 'Gehen wir …?'",
+      "concept": {
+        "title": "Ja-/Nein-Frage",
+        "rule": "The verb moves to position 1 and the subject follows: Gehen wir …? The statement stays: Wir gehen …",
+        "exampleGerman": "Gehen wir ins Kino? — Ja, gern.",
+        "exampleEnglish": "Shall we go to the cinema? — Yes, gladly."
+      }
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "FILL_BLANK",
+      "id": "q2",
+      "points": 2,
+      "topic": "Präsens",
+      "prompt": "Fill the gaps with the correct form:",
+      "items": [
+        { "sentence": "Du ___ gern Fußball.", "answers": ["spielst"], "hint": "spielen, du" },
+        { "sentence": "Sie ___ im Krankenhaus.", "answers": ["arbeitet"], "hint": "arbeiten, sie" },
+        { "sentence": "Ich ___ gern Bücher.", "answers": ["lese"], "hint": "lesen, ich" }
+      ],
+      "explanationEnglish": "du takes -st, sie takes -t, ich takes -e. lesen changes the vowel: ich lese, du liest.",
+      "concept": {
+        "title": "Verben und Personalpronomina",
+        "rule": "Endings: ich -e · du -st · er/sie -t · wir -en · ihr -t · sie/Sie -en. Some verbs change the stem vowel: lesen → du liest.",
+        "exampleGerman": "Du spielst gern Fußball. Sie arbeitet im Krankenhaus.",
+        "exampleEnglish": "You like playing football. She works in the hospital."
+      }
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "MATCH",
+      "id": "q3",
+      "points": 3,
+      "topic": "Berufe",
+      "prompt": "Match the job to the meaning:",
+      "pairs": [
+        { "german": "der Taxifahrer", "english": "taxi driver" },
+        { "german": "die Ärztin", "english": "female doctor" },
+        { "german": "der Kellner", "english": "waiter" },
+        { "german": "die Studentin", "english": "female student" },
+        { "german": "der Ingenieur", "english": "engineer" }
+      ],
+      "explanationEnglish": "Jobs for women end in -in: die Ärztin, die Studentin. Every job carries its article.",
+      "concept": {
+        "title": "Berufe mit Artikel",
+        "rule": "Jobs end in -er (man) or -in (woman). Learn each job with its article: der Taxifahrer, die Taxifahrerin.",
+        "exampleGerman": "Magda Donat ist Ärztin. Leon Schöpe ist Kellner.",
+        "exampleEnglish": "Magda Donat is a doctor. Leon Schöpe is a waiter."
+      }
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "REORDER",
+      "id": "q4_reorder",
+      "points": 4,
+      "topic": "Satzbau",
+      "passage": "Baue den Satz in korrekter Reihenfolge:",
+      "prompt": "Build the sentence: »Am Samstag gehen wir ins Kino.«",
+      "explanationEnglish": "The time phrase takes position 1. The conjugated verb still stands at position 2, the subject follows.",
+      "builder": {
+        "fixedPrefix": "Am Samstag",
+        "solutionWords": ["gehen", "wir", "ins Kino"],
+        "wordPool": ["gehen", "wir", "ins Kino", "du", "ins Café", "geht"]
+      },
+      "concept": {
+        "title": "V2 mit Zeitangabe",
+        "rule": "A time phrase can take position 1. The conjugated verb still stands at position 2: Am Samstag GEHEN wir ins Kino.",
+        "exampleGerman": "Am Samstag gehen wir ins Kino.",
+        "exampleEnglish": "On Saturday we go to the cinema."
+      }
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "MULTIPLE_CHOICE",
+      "id": "q5",
+      "points": 2,
+      "topic": "Zahlen ab 20",
+      "passage": "Zahlen ab zwanzig:",
+      "prompt": "How do you say 45?",
+      "options": ["vierzigfünf", "fünfundvierzig", "fünfzig vier"],
+      "correctIndex": 1,
+      "explanationEnglish": "German numbers put the units first: five-and-forty = fünfundvierzig. 'vierzigfünf' uses the English order.",
+      "concept": {
+        "title": "Zahlen ab 20",
+        "rule": "Compound numbers put the units first: 45 = fünfundvierzig. 30 = dreißig, 40 = vierzig, 100 = (ein)hundert.",
+        "exampleGerman": "45 = fünfundvierzig",
+        "exampleEnglish": "45 = five-and-forty"
+      }
+    },
+    {
+      "type": "EXERCISE",
+      "variant": "FILL_BLANK",
+      "id": "q6",
+      "points": 2,
+      "topic": "Artikel und Plural",
+      "prompt": "Fill the article or the plural:",
+      "items": [
+        { "sentence": "___ Stift ist blau.", "answers": ["Der"], "hint": "maskulin" },
+        { "sentence": "___ Tablette ist rot.", "answers": ["Die"], "hint": "feminin" },
+        { "sentence": "Plural von der Arzt: die ___", "answers": ["Ärzte", "Aerzte"], "hint": "Umlaut und -e" }
+      ],
+      "explanationEnglish": "Stift is masculine: der Stift. Tablette is feminine: die Tablette. Arzt forms the plural with umlaut and -e: die Ärzte.",
+      "concept": {
+        "title": "bestimmter Artikel und Plural",
+        "rule": "der (maskulin) · das (neutrum) · die (feminin). All plurals take die. Learn: der Arzt, die Ärzte.",
+        "exampleGerman": "der Stift · die Tablette · die Ärzte",
+        "exampleEnglish": "the pen (masc.) · the tablet (fem.) · the doctors"
+      }
+    }
+  ]
+}
