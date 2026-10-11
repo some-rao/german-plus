@@ -39,7 +39,8 @@ data class AppStrings(
     val profile: ProfileStrings = ProfileStrings(),
     val block: BlockStrings = BlockStrings(),
     val nav: NavStrings = NavStrings(),
-    val onboarding: OnboardingStrings = OnboardingStrings()
+    val onboarding: OnboardingStrings = OnboardingStrings(),
+    val concepts: ConceptsStrings = ConceptsStrings()
 )
 
 /** Buttons and units shared across screens. */
@@ -209,6 +210,18 @@ data class ProfileStrings(
     val backupNow: String = "Back up now",
     val restoreCloud: String = "Restore from cloud",
     val signOut: String = "Sign out",
+
+    /**
+     * Account section — sits ABOVE cloud backup because backup is only
+     * trustworthy once the user knows which identity it belongs to. An
+     * anonymous uid is device-local and unrecoverable, so without this
+     * section "backed up" quietly meant "saved on this phone".
+     */
+    val account: String = "Account",
+    val accountFooter: String = "Sign in with Google and your progress follows you to every device.",
+    val continueWithGoogle: String = "Continue with Google",
+    val signedInAs: String = "Signed in as %s",
+    val connectingGoogle: String = "Connecting to Google…",
     val settings: String = "Settings",
     val blurFooter: String = "Dynamic blur follows Reduce Motion — turn it off on low-end devices.",
     val appearance: String = "Appearance",
@@ -221,11 +234,11 @@ data class ProfileStrings(
     val dailyReminder: String = "Daily reminder",
     val reminderTime: String = "Reminder time",
     val about: String = "About",
-    val aboutFooter: String = "GermanFlow · curriculum from the public content repo.",
+    val aboutFooter: String = "Curriculum from the public content repo.",
     val version: String = "Version",
     val contentSource: String = "Content",
     val contentBundledOta: String = "Bundled + OTA",
-    val appearanceMessage: String = "Choose how GermanFlow looks.",
+    val appearanceMessage: String = "Choose how the app looks.",
     val goalMessage: String = "How long do you want to study each day?",
     val reminderMessage: String = "When should we nudge you?",
     val restoreTitle: String = "Restore backup?",
@@ -308,7 +321,37 @@ data class OnboardingStrings(
     val vocabBody: String = "Every word you meet joins a daily deck in the Vocab tab. Spaced repetition brings it back just before you would forget it.",
 
     val examTitle: String = "Test yourself",
-    val examBody: String = "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it."
+    val examBody: String = "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it.",
+
+    /**
+     * Optional fifth page, shown ONLY when Google sign-in is actually
+     * configured. When it is not, the tour drops back to four pages and
+     * [start] returns to being the last page's own CTA — a screen that
+     * promises sync it cannot perform is worse than one that omits it.
+     */
+    val syncTitle: String = "Take it with you",
+    val syncBody: String = "Sign in with Google and your streak, progress and saved concepts follow you to every device.",
+    val continueWithGoogle: String = "Continue with Google"
+)
+
+/**
+ * Dedicated saved-concepts screen — reached from Home's concept card and
+ * Profile. Profile used to render these inline, which meant the rule text
+ * had to be truncated to fit a row; here it does not.
+ */
+@Serializable
+data class ConceptsStrings(
+    val title: String = "Saved concepts",
+    val searchPlaceholder: String = "Search concepts",
+    val empty: String = "Nothing saved yet",
+    val emptyHint: String = "Save a rule from any exam question and it will appear here.",
+    val noResults: String = "No concepts match your search",
+    val count: String = "%d saved",
+    val savedAt: String = "Saved %s",
+    val delete: String = "Delete",
+    val undo: String = "Undo",
+    val deleted: String = "Concept deleted",
+    val a11yDelete: String = "Delete concept"
 )
 
 /**

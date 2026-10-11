@@ -12,7 +12,8 @@
     "min": "%d min",
     "approxMin": "~%d min",
     "dayInterval": "%dd",
-    "view": "View"
+    "view": "View",
+    "done": "Done"
   },
   "home": {
     "greeting": "Good day",
@@ -132,6 +133,11 @@
     "backupNow": "Back up now",
     "restoreCloud": "Restore from cloud",
     "signOut": "Sign out",
+    "account": "Account",
+    "accountFooter": "Sign in with Google and your progress follows you to every device.",
+    "continueWithGoogle": "Continue with Google",
+    "signedInAs": "Signed in as %s",
+    "connectingGoogle": "Connecting to Google…",
     "settings": "Settings",
     "blurFooter": "Dynamic blur follows Reduce Motion — turn it off on low-end devices.",
     "appearance": "Appearance",
@@ -144,11 +150,11 @@
     "dailyReminder": "Daily reminder",
     "reminderTime": "Reminder time",
     "about": "About",
-    "aboutFooter": "GermanFlow · curriculum from the public content repo.",
+    "aboutFooter": "Curriculum from the public content repo.",
     "version": "Version",
     "contentSource": "Content",
     "contentBundledOta": "Bundled + OTA",
-    "appearanceMessage": "Choose how GermanFlow looks.",
+    "appearanceMessage": "Choose how the app looks.",
     "goalMessage": "How long do you want to study each day?",
     "reminderMessage": "When should we nudge you?",
     "restoreTitle": "Restore backup?",
@@ -210,6 +216,22 @@
     "vocabTitle": "Words that stick",
     "vocabBody": "Every word you meet joins a daily deck in the Vocab tab. Spaced repetition brings it back just before you would forget it.",
     "examTitle": "Test yourself",
-    "examBody": "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it."
+    "examBody": "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it.",
+    "syncTitle": "Take it with you",
+    "syncBody": "Sign in with Google and your streak, progress and saved concepts follow you to every device.",
+    "continueWithGoogle": "Continue with Google"
+  },
+  "concepts": {
+    "title": "Saved concepts",
+    "searchPlaceholder": "Search concepts",
+    "empty": "Nothing saved yet",
+    "emptyHint": "Save a rule from any exam question and it will appear here.",
+    "noResults": "No concepts match your search",
+    "count": "%d saved",
+    "savedAt": "Saved %s",
+    "delete": "Delete",
+    "undo": "Undo",
+    "deleted": "Concept deleted",
+    "a11yDelete": "Delete concept"
   }
 }

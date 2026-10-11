@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Style
@@ -66,62 +67,96 @@ private data class TourPage(
 /**
  * First-run tour — the one screen a brand-new user sees before anything else.
  *
- * A four-page [HorizontalPager]: welcome, then one page per learning tab
- * (Learn, Vocab, Exam). Every tab page reuses the exact glyph the tab bar
+ * A [HorizontalPager]: welcome, one page per learning tab (Learn, Vocab,
+ * Exam), and — ONLY when Google sign-in is configured on this build — an
+ * optional sync page. Every tab page reuses the exact glyph the tab bar
  * draws for that tab, so the copy maps onto the shell the user is about to
- * see — that mapping is the entire point of the screen. Skip stays visible
- * top-right on every page and dismisses immediately; the "Start learning"
- * CTA lives on the LAST page rather than adding a fifth page that is only
- * a button. Both exits call [onFinished], and the caller (MainActivity)
- * persists the seen-flag on either path, so the tour can never appear twice.
+ * see; that mapping is the entire point of the screen. Skip stays visible
+ * top-right on every page and dismisses immediately; the CTA lives on the
+ * LAST page rather than adding a page that is only a button. Both exits
+ * call [onFinished], and the caller (MainActivity) persists the seen-flag
+ * on either path, so the tour can never appear twice.
+ *
+ * The sync page is genuinely optional: a tour promising cross-device sync
+ * the app cannot perform is worse than one that omits it, so when
+ * [googleAvailable] is false the pager falls back to exactly the original
+ * four pages and [onSignInGoogle] is never reachable.
  *
  * Renders OUTSIDE the nav shell (see MainActivity), so unlike tab screens
  * it does not inherit the shell's safe-drawing padding — it applies its own.
  * The pearl atmosphere still runs edge-to-edge behind the system bars,
  * exactly like the shell does.
+ *
+ * @param googleAvailable whether a Google sign-in can work on this build.
+ * @param onSignInGoogle links the fresh session to Google from the sync page.
  */
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    googleAvailable: Boolean = false,
+    onSignInGoogle: () -> Unit = {}
 ) {
     val spacing = IOS.spacing
     val s = LocalStrings.current
 
     // Four pages, not eight: get the learner to their first real action,
-    // don't catalogue every feature.
-    val pages = listOf(
-        TourPage(
-            glyph = Icons.Rounded.Flag,
-            title = s.onboarding.welcomeTitle,
-            body = s.onboarding.welcomeBody
-        ),
-        TourPage(
-            glyph = Icons.AutoMirrored.Rounded.MenuBook,
-            title = s.onboarding.learnTitle,
-            body = s.onboarding.learnBody,
-            tabIcon = Icons.AutoMirrored.Rounded.MenuBook,
-            tabLabel = s.nav.learn
-        ),
-        TourPage(
-            glyph = Icons.Rounded.Style,
-            title = s.onboarding.vocabTitle,
-            body = s.onboarding.vocabBody,
-            tabIcon = Icons.Rounded.Style,
-            tabLabel = s.nav.vocab
-        ),
-        TourPage(
-            glyph = Icons.Rounded.Quiz,
-            title = s.onboarding.examTitle,
-            body = s.onboarding.examBody,
-            tabIcon = Icons.Rounded.Quiz,
-            tabLabel = s.nav.exam
+    // don't catalogue every feature. The sync page joins only when the app
+    // can actually deliver it.
+    val pages = buildList {
+        add(
+            TourPage(
+                glyph = Icons.Rounded.Flag,
+                title = s.onboarding.welcomeTitle,
+                body = s.onboarding.welcomeBody
+            )
         )
-    )
+        add(
+            TourPage(
+                glyph = Icons.AutoMirrored.Rounded.MenuBook,
+                title = s.onboarding.learnTitle,
+                body = s.onboarding.learnBody,
+                tabIcon = Icons.AutoMirrored.Rounded.MenuBook,
+                tabLabel = s.nav.learn
+            )
+        )
+        add(
+            TourPage(
+                glyph = Icons.Rounded.Style,
+                title = s.onboarding.vocabTitle,
+                body = s.onboarding.vocabBody,
+                tabIcon = Icons.Rounded.Style,
+                tabLabel = s.nav.vocab
+            )
+        )
+        add(
+            TourPage(
+                glyph = Icons.Rounded.Quiz,
+                title = s.onboarding.examTitle,
+                body = s.onboarding.examBody,
+                tabIcon = Icons.Rounded.Quiz,
+                tabLabel = s.nav.exam
+            )
+        )
+        if (googleAvailable) {
+            add(
+                TourPage(
+                    glyph = Icons.Rounded.CloudSync,
+                    title = s.onboarding.syncTitle,
+                    body = s.onboarding.syncBody
+                )
+            )
+        }
+    }
 
     val pagerState = rememberPagerState { pages.size }
     val currentPage = pagerState.currentPage
     val isLastPage = currentPage == pages.lastIndex
+    // The sync page carries two stacked actions (sign in, or start learning
+    // without it). The reserved height depends on the page COUNT — never on
+    // which page is showing — so the dots still never jump mid-swipe.
+    val ctaHeight =
+        if (googleAvailable) spacing.buttonHeight * 2 + spacing.xs else spacing.buttonHeight
 
     Box(
         modifier = modifier
@@ -174,16 +209,38 @@ fun OnboardingScreen(
                     )
                 )
                 Spacer(Modifier.height(spacing.lg))
-                // CTA slot is reserved on EVERY page (same height as the
-                // button) so the dots never jump when the last page arrives;
-                // only the last page fills it.
+                // CTA slot is reserved on EVERY page so the dots never jump
+                // when the last page arrives; only the last page fills it.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(spacing.buttonHeight),
+                        .height(ctaHeight),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isLastPage) {
+                    if (isLastPage && googleAvailable) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // Same copy as Profile's account row — one phrase
+                            // for "Continue with Google" across the app, rather
+                            // than a second string key that could drift.
+                            IOSButton(
+                                text = s.onboarding.continueWithGoogle,
+                                onClick = onSignInGoogle,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(spacing.xs))
+                            // Signing in stays OPTIONAL: "Start learning"
+                            // finishes the tour with no account at all.
+                            IOSButton(
+                                text = s.onboarding.start,
+                                onClick = onFinished,
+                                variant = IOSButtonVariant.SECONDARY,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else if (isLastPage) {
                         IOSButton(
                             text = s.onboarding.start,
                             onClick = onFinished,

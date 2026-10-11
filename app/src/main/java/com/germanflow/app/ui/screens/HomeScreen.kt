@@ -69,7 +69,7 @@ import com.germanflow.app.ui.theme.IOS
 fun HomeScreen(
     onOpenSection: (String, String) -> Unit,
     onStartReviews: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenConcepts: () -> Unit
 ) {
     val container = LocalAppContainer.current
     val vm = rememberVM { HomeViewModel(container) }
@@ -352,12 +352,13 @@ fun HomeScreen(
         // card offering a concept book that holds zero concepts is noise,
         // so at count == 0 the whole block is absent (that is also why
         // [HomeSkeleton] cannot mirror it and the one-time reflow is
-        // accepted). It routes to Profile, where the concepts live.
+        // accepted). It routes to the dedicated concept screen, where the
+        // full rule text has room — Profile used to truncate it to a row.
         if (state.conceptsSaved > 0) {
             item { IOSSectionHeader(text = s.home.conceptsHeader) }
             item {
                 Column(modifier = Modifier.padding(horizontal = spacing.gutter)) {
-                    IOSCard(interactive = true, onClick = onOpenProfile) {
+                    IOSCard(interactive = true, onClick = onOpenConcepts) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(spacing.md)
@@ -377,7 +378,7 @@ fun HomeScreen(
                             }
                             IOSButton(
                                 text = s.common.view,
-                                onClick = onOpenProfile,
+                                onClick = onOpenConcepts,
                                 variant = IOSButtonVariant.SECONDARY,
                                 height = 40.dp
                             )

@@ -23,6 +23,7 @@ import androidx.navigation.navArgument
 import com.germanflow.app.GermanFlowApplication
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.ui.components.pearlAtmosphere
+import com.germanflow.app.ui.concepts.ConceptsScreen
 import com.germanflow.app.ui.glass.LocalAppBackdrop
 import com.germanflow.app.ui.glass.LocalBackgroundBackdrop
 import com.germanflow.app.ui.glass.LocalLiquidGlassEnabled
@@ -174,15 +175,15 @@ private fun ShellContent(
                                 restoreState = true
                             }
                         },
-                        onOpenProfile = {
-                            // Concept book lives on Profile — same tab-switch
-                            // shape as onStartReviews so Home's state is saved
-                            // and the Profile tab restores cleanly.
-                            navController.navigate(Routes.PROFILE) {
-                                popUpTo(Routes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                        onOpenConcepts = {
+                            // Home's concept card is this parameter's ONLY
+                            // caller, so it pushes the dedicated CONCEPTS
+                            // detail route instead of tab-hopping to Profile —
+                            // a plain push like SECTION (pushed detail: tab bar
+                            // hides via [Routes.tabFor] == null, back returns
+                            // to Home). No popUpTo/saveState dance because that
+                            // exists to preserve state across TAB switches.
+                            navController.navigate(Routes.CONCEPTS)
                         }
                     )
                 }
@@ -201,7 +202,15 @@ private fun ShellContent(
                         }
                     )
                 }
-                composable(Routes.PROFILE) { ProfileScreen() }
+                composable(Routes.PROFILE) {
+                    // onOpenConcepts must be wired here: with its default
+                    // no-op the concepts row renders but does nothing, which
+                    // is worse than no row at all. Plain push, same as Home's
+                    // card — pushed detail, tab bar hides, back returns.
+                    ProfileScreen(
+                        onOpenConcepts = { navController.navigate(Routes.CONCEPTS) }
+                    )
+                }
 
                 composable(
                     route = Routes.SECTION,
@@ -231,6 +240,13 @@ private fun ShellContent(
                         chapterId = chapterId,
                         onBack = { navController.popBackStack() }
                     )
+                }
+
+                // Pushed detail route, same shape as SECTION/EXAM_SESSION
+                // (no arguments, no custom transitions): the tab bar hides
+                // because [Routes.tabFor] returns null for it.
+                composable(Routes.CONCEPTS) {
+                    ConceptsScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

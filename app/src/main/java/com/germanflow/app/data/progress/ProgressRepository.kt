@@ -175,6 +175,23 @@ class ProgressRepository(private val db: AppDatabase) {
 
     fun observeConcepts(): Flow<List<SavedConceptEntity>> = db.conceptDao().observeAll()
 
+    /**
+     * Remove one concept from the book — the Concepts screen's delete.
+     * Callers own failure handling (the DAO cannot fail silently either
+     * way: the observed book re-emits only what actually changed).
+     */
+    suspend fun deleteConcept(conceptKey: String) = db.conceptDao().delete(conceptKey)
+
+    /**
+     * Re-insert a previously removed concept — the undo half of
+     * [deleteConcept]. A plain upsert, deliberately NOT routed through
+     * [toggleConcept]: undo must restore the exact row (same savedAt, so
+     * the card returns to its original slot), and the `conceptsSaved`
+     * stat was already counted on the original save — [toggleConcept]'s
+     * delete branch never decrements it, so undo must not re-increment.
+     */
+    suspend fun upsertConcept(entity: SavedConceptEntity) = db.conceptDao().upsert(entity)
+
     fun observeExamAttempts(chapterId: String): Flow<List<ExamAttemptEntity>> =
         db.examAttemptDao().observeForChapter(chapterId)
 

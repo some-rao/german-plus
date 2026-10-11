@@ -17,8 +17,21 @@ import kotlinx.coroutines.withContext
 data class AuthUser(
     val uid: String,
     val isAnonymous: Boolean,
-    val providers: List<String> = emptyList()
-)
+    val providers: List<String> = emptyList(),
+    val email: String? = null,
+    val displayName: String? = null
+) {
+    /**
+     * True once Google has been LINKED onto this session.
+     *
+     * The distinction matters more than it looks: an anonymous session that
+     * is signed in but not Google-linked still has a device-local uid, so a
+     * backup written under it can never be restored on another phone. The
+     * UI must be able to tell "signed in" from "syncs across devices".
+     */
+    val isGoogleLinked: Boolean
+        get() = providers.contains(GoogleAuthProvider.PROVIDER_ID)
+}
 
 /**
  * Anonymous-first auth with optional upgrade to Google.
@@ -81,6 +94,10 @@ class AuthRepository {
     private fun com.google.firebase.auth.FirebaseUser.toAuthUser() = AuthUser(
         uid = uid,
         isAnonymous = isAnonymous,
-        providers = (listOf(providerId) + providerData.map { it.providerId }).distinct()
+        providers = (listOf(providerId) + providerData.map { it.providerId }).distinct(),
+        // Only present once Google is linked — the account picker is the
+        // first place the user's email exists at all in guest mode.
+        email = email,
+        displayName = displayName
     )
 }

@@ -26,6 +26,13 @@ object Routes {
     const val SECTION = "section/{chapterId}/{sectionId}"
     const val EXAM_SESSION = "examSession/{chapterId}"
 
+    /**
+     * Saved concepts — a pushed detail route, NOT a tab. Reached from Home's
+     * concept card and Profile's account of them; [tabFor] returns null for
+     * it, so the tab bar hides exactly like [SECTION] and [EXAM_SESSION].
+     */
+    const val CONCEPTS = "concepts"
+
     const val ARG_CHAPTER = "chapterId"
     const val ARG_SECTION = "sectionId"
 

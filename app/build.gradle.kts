@@ -29,8 +29,8 @@ android {
         applicationId = "com.germanflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -83,6 +83,15 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+
+    // Google sign-in — Credential Manager, used only to mint the idToken that
+    // AuthRepository.upgradeToGoogle() links to the anonymous session. Both
+    // artifacts are needed: `credentials` is the API, `credentials-play-services`
+    // is the provider that talks to Google on devices without a native
+    // credential provider.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     // Async + JSON
     implementation(libs.kotlinx.coroutines.android)

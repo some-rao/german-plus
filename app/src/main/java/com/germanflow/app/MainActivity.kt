@@ -11,8 +11,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import com.germanflow.app.core.Logger
+import com.germanflow.app.data.auth.GoogleAuth
+import com.germanflow.app.data.auth.GoogleSignInResult
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
@@ -78,17 +82,45 @@ class MainActivity : ComponentActivity() {
                             }
                             // First run — and upgrading users, who never had
                             // a tour. Skip and finish both land here.
-                            false -> OnboardingScreen(
-                                onFinished = {
-                                    // Dismiss first (skip must never wait on
-                                    // disk), then persist the flag so the
-                                    // tour can never appear twice.
-                                    onboardingSeen.value = true
-                                    lifecycleScope.launch {
-                                        container.settings.setOnboardingSeen(true)
-                                    }
+                            false -> {
+                                // Resolved once: the lookup reads a generated
+                                // string resource, and recomposing the tour on
+                                // every settings change would re-run it.
+                                val googleAvailable = remember {
+                                    GoogleAuth.isAvailable(container.appContext)
                                 }
-                            )
+                                OnboardingScreen(
+                                    googleAvailable = googleAvailable,
+                                    // Straight through the container, not a
+                                    // ViewModel: the tour renders before any screen
+                                    // (and therefore any screen ViewModel) exists,
+                                    // and GoogleAuth.signInAndLink is the SAME path
+                                    // ProfileViewModel takes — link, never replace.
+                                    onSignInGoogle = {
+                                        lifecycleScope.launch {
+                                            val result = GoogleAuth.signInAndLink(
+                                                this@MainActivity,
+                                                container.auth
+                                            )
+                                            if (result is GoogleSignInResult.Failed) {
+                                                // The tour has no error surface by
+                                                // design; "Start learning" without
+                                                // an account is always available.
+                                                Logger.w("Main", "tour sign-in failed: ${result.error.message}")
+                                            }
+                                        }
+                                    },
+                                    onFinished = {
+                                        // Dismiss first (skip must never wait on
+                                        // disk), then persist the flag so the
+                                        // tour can never appear twice.
+                                        onboardingSeen.value = true
+                                        lifecycleScope.launch {
+                                            container.settings.setOnboardingSeen(true)
+                                        }
+                                    }
+                                )
+                            }
                             else -> GermanFlowApp()
                         }
                     }

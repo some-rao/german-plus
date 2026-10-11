@@ -1,5 +1,6 @@
 package com.germanflow.app.ui.screens
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,8 @@ import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.Logger
 import com.germanflow.app.core.ReminderScheduler
 import com.germanflow.app.data.auth.AuthUser
+import com.germanflow.app.data.auth.GoogleAuth
+import com.germanflow.app.data.auth.GoogleSignInResult
 import com.germanflow.app.data.cloud.ProgressSnapshot
 import com.germanflow.app.data.db.ExamAttemptEntity
 import com.germanflow.app.data.db.SavedConceptEntity
@@ -72,6 +75,20 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     var restorePreview by mutableStateOf<ProgressSnapshot?>(null)
         private set
 
+    /**
+     * Whether Google sign-in is even possible on this build.
+     *
+     * Driven by the runtime lookup of the generated web client id (see
+     * [GoogleAuth.isAvailable]) — without it the account chooser cannot
+     * mint a token, so the whole affordance is hidden rather than shown
+     * broken. Guest mode is the product; sign-in is an enhancement.
+     */
+    val googleAvailable: Boolean = GoogleAuth.isAvailable(c.appContext)
+
+    /** True while the Google chooser/link call is in flight. */
+    var googleSignInBusy by mutableStateOf(false)
+        private set
+
     val settings: StateFlow<AppSettings> = c.settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -100,7 +117,13 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
     init {
-        authUser = c.auth.currentUser()
+        // Drive authUser from the AUTH STATE FLOW, not a one-shot read.
+        // A snapshot taken here would freeze at "anonymous, unlinked" and
+        // never notice the Google link landing — the Account section would
+        // keep offering "Continue with Google" after a successful sign-in.
+        viewModelScope.launch {
+            c.auth.observeAuthState().collect { authUser = it }
+        }
         // Re-arm the daily reminder on every app start (alarms die on reboot).
         viewModelScope.launch {
             val s = c.settings.settings.first()
@@ -122,6 +145,10 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
             if (authUser == null) {
                 when (val r = c.auth.signInAnonymously()) {
                     is AppResult.Success -> {
+                        // The state flow above is the source of truth; this
+                        // assignment only closes the round-trip so a
+                        // backup-immediately-after-signin tap does not race
+                        // the listener and re-enter signInAnonymously.
                         authUser = r.data
                         Analytics.log(Analytics.SIGN_IN, "method" to "anonymous")
                     }
@@ -136,8 +163,43 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun signIn() = withAuth({ backupState = BackupState.Failed(it) }) { /* sign-in only */ }
+    /**
+     * Link the session to Google so backup is keyed to an id the user can
+     * recover on another phone.
+     *
+     * This replaces the old "Sign in for backup" stub, which signed in
+     * ANONYMOUSLY and did nothing else: an anonymous uid is device-local
+     * and unrecoverable, so everything "backed up" under one could never
+     * be restored anywhere else — cross-device sync silently never worked.
+     * [GoogleAuth.signInAndLink] LINKS rather than replaces, so progress
+     * tied to the anonymous uid survives the upgrade.
+     *
+     * [context] should be an Activity so the credential UI opens inside
+     * this task. Never blocks the tour or the tab: a dismissal is a silent
+     * no-op, a failure only paints the backup status line.
+     */
+    fun signInWithGoogle(context: Context) {
+        if (googleSignInBusy) return
+        googleSignInBusy = true
+        withAuth({ backupState = BackupState.Failed(it); googleSignInBusy = false }) {
+            try {
+                when (val result = GoogleAuth.signInAndLink(context, c.auth)) {
+                    GoogleSignInResult.Cancelled ->
+                        Logger.i(TAG, "Google sign-in dismissed")
+                    is GoogleSignInResult.Success ->
+                        Analytics.log(Analytics.SIGN_IN, "method" to "google")
+                    is GoogleSignInResult.Failed -> {
+                        Logger.w(TAG, "Google link failed: ${result.error.message}")
+                        backupState = BackupState.Failed(result.error.message)
+                    }
+                }
+            } finally {
+                googleSignInBusy = false
+            }
+        }
+    }
 
+    /** Cloud backup only — never deletes local progress. */
     fun signOut() {
         c.auth.signOut()
         authUser = null

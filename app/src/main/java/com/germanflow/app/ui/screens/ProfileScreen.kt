@@ -1,6 +1,7 @@
 package com.germanflow.app.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,12 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
@@ -67,6 +68,7 @@ import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.AlertAction
+import com.germanflow.app.ui.components.AlertRule
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSAlertDialog
 import com.germanflow.app.ui.components.IOSSectionHeader
@@ -75,25 +77,32 @@ import com.germanflow.app.ui.components.IOSGroupedList
 import com.germanflow.app.ui.components.IOSGroupedSurface
 import com.germanflow.app.ui.components.IOSRow
 import com.germanflow.app.ui.components.IOSRowDivider
+import com.germanflow.app.ui.components.WheelPicker
 import com.germanflow.app.ui.components.pearlAtmosphere
 import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 import kotlinx.coroutines.delay
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 
 private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM }
 
 /**
- * Profile tab — stats, achievements, concept book, exams, cloud
- * backup, and every user-facing setting.
+ * Profile tab — stats, achievements, concept book, exams, account,
+ * cloud backup, and every user-facing setting.
  *
  * WHY strings: every label here is app chrome, so it comes from
  * [LocalStrings] (English). German only appears inside saved-concept
  * examples, which are learning content and stay untouched.
+ *
+ * @param onOpenConcepts opens the pushed saved-concepts route. A default
+ * no-op so this tab composes inside the shell before that route is wired;
+ * the shell (which owns the NavController) supplies the real navigate().
  */
 @Composable
-fun ProfileScreen() {
+fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
     val container = LocalAppContainer.current
     val vm = rememberVM { ProfileViewModel(container) }
     val state by vm.fullState.collectAsState()
@@ -105,7 +114,6 @@ fun ProfileScreen() {
     val spacing = IOS.spacing
 
     var dialog by remember { mutableStateOf<ProfileDialog?>(null) }
-    var expandedConcepts by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
 
     // Backup status auto-clears after a few seconds.
@@ -237,6 +245,9 @@ fun ProfileScreen() {
         }
 
         // ── Concept book ──
+        // A single row into the pushed concepts screen, not an inline list:
+        // rule text needs a full-width surface to be readable, and the count
+        // is all this tab needs to say.
         item { IOSSectionHeader(text = s.profile.conceptBook, icon = Icons.AutoMirrored.Rounded.MenuBook) }
         item {
             IOSGroupedList {
@@ -246,38 +257,8 @@ fun ProfileScreen() {
                         value = "${concepts.size}",
                         icon = Icons.Rounded.Bookmark,
                         iconTint = colors.accentIndigo,
-                        onClick = { expandedConcepts = !expandedConcepts }
+                        onClick = onOpenConcepts
                     )
-                    if (expandedConcepts && concepts.isNotEmpty()) {
-                        IOSRowDivider()
-                        concepts.forEachIndexed { i, concept ->
-                            if (i > 0) IOSRowDivider(insetStart = spacing.gutter)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = spacing.gutter, vertical = spacing.sm)
-                            ) {
-                                Text(
-                                    text = concept.title,
-                                    style = IOS.typography.body,
-                                    color = colors.accentIndigo,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = concept.rule,
-                                    style = IOS.typography.footnote,
-                                    color = colors.textSecondary
-                                )
-                                if (concept.exampleGerman.isNotBlank()) {
-                                    Text(
-                                        text = concept.exampleGerman,
-                                        style = IOS.typography.caption,
-                                        color = colors.textTertiary
-                                    )
-                                }
-                            }
-                        }
-                    }
                     if (concepts.isEmpty()) {
                         IOSRowDivider()
                         IOSRow(
@@ -316,6 +297,91 @@ fun ProfileScreen() {
             }
         }
 
+        // ── Account ──
+        // WHY above cloud backup: an anonymous uid is device-local and
+        // unrecoverable, so until the user can see which identity a backup
+        // belongs to, "backed up" quietly means "saved on this phone".
+        item { IOSSectionHeader(text = s.profile.account, icon = Icons.Rounded.Person) }
+        item {
+            val user = vm.authUser
+            val linked = user?.isGoogleLinked == true
+            val identityLabel = when {
+                user == null -> null
+                // Email is the proof the link landed — and the only address
+                // another device could ever restore from.
+                linked -> user.email?.takeIf { it.isNotBlank() }
+                    ?.let { s.profile.signedInAs.format(it) } ?: s.profile.signedIn
+                else -> s.profile.guest
+            }
+            when {
+                // Not configured on this build (no generated web client id):
+                // a sign-in button here would be a promise the app cannot
+                // keep, so the section states the identity and stops.
+                !vm.googleAvailable -> IOSGroupedList {
+                    IOSGroupedSurface {
+                        IOSRow(
+                            label = identityLabel ?: s.profile.guest,
+                            icon = if (linked) Icons.Rounded.AccountCircle else Icons.Rounded.Person,
+                            iconTint = colors.accentBlue,
+                            showChevron = false
+                        )
+                    }
+                }
+
+                vm.googleSignInBusy -> IOSGroupedList(footer = s.profile.accountFooter) {
+                    IOSGroupedSurface {
+                        IOSRow(
+                            label = s.profile.connectingGoogle,
+                            icon = Icons.Rounded.AccountCircle,
+                            iconTint = colors.accentBlue,
+                            showChevron = false
+                        )
+                    }
+                }
+
+                // Signed out, or signed in but NOT Google-linked — the guest
+                // state is the whole point of this section: backup still
+                // cannot leave this device until the link happens.
+                user == null || !linked -> IOSGroupedList(footer = s.profile.accountFooter) {
+                    IOSGroupedSurface {
+                        if (user != null) {
+                            IOSRow(
+                                label = s.profile.guest,
+                                icon = Icons.Rounded.Person,
+                                iconTint = colors.textSecondary,
+                                showChevron = false
+                            )
+                            IOSRowDivider()
+                        }
+                        IOSRow(
+                            label = s.profile.continueWithGoogle,
+                            icon = Icons.Rounded.AccountCircle,
+                            iconTint = colors.accentBlue,
+                            onClick = { vm.signInWithGoogle(appContext) }
+                        )
+                    }
+                }
+
+                else -> IOSGroupedList(footer = s.profile.accountFooter) {
+                    IOSGroupedSurface {
+                        IOSRow(
+                            label = identityLabel ?: s.profile.signedIn,
+                            icon = Icons.Rounded.AccountCircle,
+                            iconTint = colors.accentBlue,
+                            showChevron = false
+                        )
+                        IOSRowDivider()
+                        IOSRow(
+                            label = s.profile.signOut,
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            iconTint = colors.accentDestructive,
+                            onClick = vm::signOut
+                        )
+                    }
+                }
+            }
+        }
+
         // ── Cloud backup ──
         item { IOSSectionHeader(text = s.profile.cloudBackup, icon = Icons.Rounded.Cloud) }
         item {
@@ -344,15 +410,12 @@ fun ProfileScreen() {
             }
             IOSGroupedList(footer = statusText) {
                 IOSGroupedSurface {
+                    // The old "Sign in for backup" row is gone: signing in is
+                    // an ACCOUNT action now (section above), and an anonymous
+                    // sign-in here was exactly the trap that made backup
+                    // device-bound. Backup itself only appears once there is
+                    // a session to attach it to.
                     if (vm.authUser == null) {
-                        IOSRow(
-                            label = s.profile.signInForBackup,
-                            value = s.profile.off,
-                            icon = Icons.Rounded.CloudUpload,
-                            iconTint = colors.accentBlue,
-                            onClick = vm::signIn
-                        )
-                        IOSRowDivider()
                         IOSRow(
                             label = s.profile.keepsSafe,
                             icon = Icons.Rounded.Security,
@@ -372,13 +435,6 @@ fun ProfileScreen() {
                             icon = Icons.Rounded.CloudDownload,
                             iconTint = colors.accentIndigo,
                             onClick = vm::prepareRestore
-                        )
-                        IOSRowDivider()
-                        IOSRow(
-                            label = s.profile.signOut,
-                            icon = Icons.AutoMirrored.Rounded.Logout,
-                            iconTint = colors.accentDestructive,
-                            onClick = vm::signOut
                         )
                     }
                 }
@@ -462,7 +518,10 @@ fun ProfileScreen() {
                         IOSRowDivider()
                         IOSRow(
                             label = s.profile.reminderTime,
-                            value = "%02d:%02d".format(settings.reminderHour, settings.reminderMinute),
+                            // Same formatter the picker wheel uses — the row
+                            // and the wheel can never disagree about what
+                            // 19:00 looks like in a 12-hour locale.
+                            value = formatTime(appContext, settings.reminderHour, settings.reminderMinute),
                             icon = Icons.Rounded.Schedule,
                             iconTint = colors.accentAmber,
                             onClick = { dialog = ProfileDialog.REMINDER_TIME }
@@ -544,25 +603,15 @@ fun ProfileScreen() {
             AlertAction(label = s.common.cancel, onClick = { dialog = null })
         }
 
-        ProfileDialog.REMINDER_TIME -> IOSAlertDialog(
+        ProfileDialog.REMINDER_TIME -> ReminderTimeDialog(
+            initialHour = settings.reminderHour,
+            initialMinute = settings.reminderMinute,
             onDismiss = { dialog = null },
-            title = s.profile.reminderTime,
-            message = s.profile.reminderMessage
-        ) {
-            listOf(7 to 0, 12 to 0, 19 to 0, 21 to 0).forEach { (h, m) ->
-                val label = "%02d:%02d".format(h, m)
-                val active = settings.reminderHour == h && settings.reminderMinute == m
-                AlertAction(
-                    label = if (active) "$label ✓" else label,
-                    emphasised = active,
-                    onClick = {
-                        vm.setReminder(true, h, m)
-                        dialog = null
-                    }
-                )
+            onConfirm = { h, m ->
+                vm.setReminder(true, h, m)
+                dialog = null
             }
-            AlertAction(label = s.common.cancel, onClick = { dialog = null })
-        }
+        )
 
         ProfileDialog.RESTORE_CONFIRM -> {
             val snapshot = vm.restorePreview
@@ -608,3 +657,99 @@ private fun appVersion(): String {
         }.getOrDefault("—")
     }
 }
+
+/** Hour and minute values — fixed lists so the wheels never need a size key. */
+private val WheelHours = (0..23).toList()
+private val WheelMinutes = (0..59).toList()
+
+/**
+ * Reminder time as an iOS wheel pair, replacing the four hard-coded
+ * presets it inherited: 06:45 is exactly the kind of time a 7/12/19/21
+ * list could never express.
+ *
+ * Both wheels and the settings row read the SYSTEM time format, so the
+ * stored 24-hour value, the wheel labels and the row value can never
+ * disagree about what 19:00 looks like in a 12-hour locale. Confirming
+ * passes plain hours and minutes — [ProfileViewModel.setReminder] and
+ * [com.germanflow.app.core.ReminderScheduler] are untouched.
+ */
+@Composable
+private fun ReminderTimeDialog(
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int) -> Unit
+) {
+    val context = LocalContext.current
+    val s = LocalStrings.current
+    val spacing = IOS.spacing
+
+    var hour by remember { mutableStateOf(initialHour.coerceIn(0, 23)) }
+    var minute by remember { mutableStateOf(initialMinute.coerceIn(0, 59)) }
+
+    IOSAlertDialog(
+        onDismiss = onDismiss,
+        title = s.profile.reminderTime
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg, vertical = spacing.xs),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            WheelPicker(
+                items = WheelHours,
+                selectedIndex = hour,
+                onSelected = { hour = it },
+                label = { h -> hourWheelLabel(context, h) },
+                modifier = Modifier.weight(1f)
+            )
+            WheelPicker(
+                items = WheelMinutes,
+                selectedIndex = minute,
+                onSelected = { minute = it },
+                label = { m -> String.format(Locale.getDefault(), "%02d", m) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        AlertRule()
+        AlertAction(
+            label = s.common.done,
+            emphasised = true,
+            onClick = { onConfirm(hour, minute) }
+        )
+    }
+}
+
+/**
+ * One wall-clock time, formatted the way the phone's own clock is.
+ *
+ * [android.text.format.DateFormat.getTimeFormat] honours
+ * [android.text.format.DateFormat.is24HourFormat], which is the only
+ * authority on whether the user reads "19:00" or "7:00 PM" — guessing
+ * from the locale alone gets it wrong whenever the system setting
+ * differs from the locale default.
+ */
+private fun formatTime(context: Context, hour: Int, minute: Int): String =
+    android.text.format.DateFormat.getTimeFormat(context)
+        .format(calendarAt(hour, minute).time)
+
+/**
+ * Wheel label for an hour. 12-hour locales keep the meridiem on the
+ * wheel: a bare "3" cannot tell 3 AM from 3 PM, and a reminder is the
+ * one setting where that distinction is the entire point.
+ */
+private fun hourWheelLabel(context: Context, hour: Int): String =
+    if (android.text.format.DateFormat.is24HourFormat(context)) {
+        String.format(Locale.getDefault(), "%02d", hour)
+    } else {
+        android.text.format.DateFormat.format("h a", calendarAt(hour, 0)).toString()
+    }
+
+private fun calendarAt(hour: Int, minute: Int): Calendar =
+    Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
