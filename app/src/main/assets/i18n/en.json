@@ -141,6 +141,7 @@
     "accountScreenSubtitle": "Your identity, your data and your account.",
     "signInToSave": "Sign in with Google to save your progress",
     "signInToSaveBody": "Your streak, exam scores and saved concepts are stored on this phone only until you link a Google account. Link one and they follow you to any device.",
+    "signInFailed": "Couldn’t sign in. Please try again.",
     "signedInAs": "Signed in as %s",
     "deleteBackup": "Delete my backup",
     "deleteBackupFooter": "Removes the backup stored for your Google account. Your progress on this device stays — a new backup is made the next time you finish a lesson.",

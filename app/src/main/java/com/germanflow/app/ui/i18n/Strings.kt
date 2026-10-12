@@ -246,6 +246,15 @@ data class ProfileStrings(
     val accountScreenSubtitle: String = "Your identity, your data and your account.",
     val signInToSave: String = "Sign in with Google to save your progress",
     val signInToSaveBody: String = "Your streak, exam scores and saved concepts are stored on this phone only until you link a Google account. Link one and they follow you to any device.",
+    /**
+     * Shown ONLY when [com.germanflow.app.ui.screens.ProfileViewModel.signInWithGoogle] returns a
+     * failure. Fixed copy rather than the raw SDK message: Firebase throws
+     * sentences like "This Google account is already linked to a different
+     * user", which would either be jargon or would name another account.
+     * Without this the sign-in path had NO error surface at all — a learner
+     * could tap, get a rejected link, and see the button exactly as before.
+     */
+    val signInFailed: String = "Couldn’t sign in. Please try again.",
     val signedInAs: String = "Signed in as %s",
 
     /**

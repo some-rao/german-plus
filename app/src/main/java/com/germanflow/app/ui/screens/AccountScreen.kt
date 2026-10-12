@@ -132,6 +132,21 @@ fun AccountScreen(onBack: () -> Unit) {
         }
     }
 
+    // Sign-in failure auto-clear. This is the ONLY place the failure is
+    // visible: [ProfileViewModel.signInWithGoogle] writes it on error and
+    // nothing on this screen ever read it before, so a rejected Google link
+    // was pixel-identical to an untouched one. Keyed on the flag rather than
+    // on backupState, because a prior unrelated backup failure could leave
+    // backupState already `Failed` — in which case no transition happens and
+    // the message would otherwise never clear.
+    val signInError = vm.signInError
+    LaunchedEffect(signInError) {
+        if (signInError) {
+            delay(4000)
+            vm.clearBackupResult()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -223,7 +238,17 @@ fun AccountScreen(onBack: () -> Unit) {
                         // anonymous uid survives the upgrade — and no
                         // delete-account or delete-backup row appears below,
                         // because a guest has neither.
-                        else -> IOSGroupedList(footer = s.profile.signInToSaveBody) {
+                        else -> IOSGroupedList(
+                            // The error replaces the explainer rather than
+                            // stacking on it: a learner who just failed does
+                            // not need a pitch about cloud sync, they need to
+                            // know the tap did not work.
+                            footer = if (signInError) {
+                                s.profile.signInFailed
+                            } else {
+                                s.profile.signInToSaveBody
+                            }
+                        ) {
                             IOSGroupedSurface {
                                 IOSRow(
                                     label = s.profile.signInToSave,

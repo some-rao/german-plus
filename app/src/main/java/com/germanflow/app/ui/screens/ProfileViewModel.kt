@@ -279,6 +279,19 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     var googleSignInBusy by mutableStateOf(false)
         private set
 
+    /**
+     * Set ONLY by [signInWithGoogle].
+     *
+     * Needed because sign-in failures share [backupState] with cloud
+     * backup and restore failures — all three write `Failed`. Without this
+     * flag the screen could only test `backupState is Failed`, and a
+     * learner who signed out after a failed *restore* would be told their
+     * sign-in had failed, which never happened. One extra bit buys the
+     * screen a sentence that is always about what the learner just did.
+     */
+    var signInError by mutableStateOf(false)
+        private set
+
     val settings: StateFlow<AppSettings> = c.settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -389,12 +402,14 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     fun signInWithGoogle(context: Context) {
         if (googleSignInBusy) return
         googleSignInBusy = true
-        withAuth({ backupState = BackupState.Failed(it); googleSignInBusy = false }) {
+        signInError = false
+        withAuth({ backupState = BackupState.Failed(it); signInError = true; googleSignInBusy = false }) {
             try {
                 when (val result = GoogleAuth.signInAndLink(context, c.auth)) {
                     GoogleSignInResult.Cancelled ->
                         Logger.i(TAG, "Google sign-in dismissed")
                     is GoogleSignInResult.Success -> {
+                        signInError = false
                         Analytics.log(Analytics.SIGN_IN, "method" to "google")
                         // The link just landed on THIS uid: if a backup
                         // already exists for it, this is the moment a
@@ -404,6 +419,7 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
                     is GoogleSignInResult.Failed -> {
                         Logger.w(TAG, "Google link failed: ${result.error.message}")
                         backupState = BackupState.Failed(result.error.message)
+                        signInError = true
                     }
                 }
             } finally {
@@ -610,6 +626,7 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     fun clearBackupResult() {
         backupState = BackupState.Idle
+        signInError = false
     }
 
     // ── Delete my backup (the cloud copy, not the account) ───────
