@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -262,7 +264,13 @@ private fun ExamSessionContent(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = spacing.gutter),
+                // Scrollable: a six-pair MATCH plus its chips and check card
+                // is taller than the space above the button bar. Without a
+                // scroll the tail (last chips, the check card) was clipped
+                // off-screen and untappable, so the exam could not progress.
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.gutter)
+                .padding(bottom = spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.md)
         ) {
             if (exercise?.topic?.isNotBlank() == true) {
@@ -366,10 +374,16 @@ private fun ExamSessionContent(
                     variant = IOSButtonVariant.GHOST
                 )
             }
+            // Two phases, and never disabled: while the block is unrevealed
+            // this commits whatever the learner has entered (an unfinished
+            // match grades on what is placed; empty = 0 points, and the
+            // correct answers are revealed). Once revealed it advances.
+            // Previously it only called next(), which refuses to move an
+            // unrevealed block — and nothing in the exam ever revealed a
+            // MATCH, whose internal check card sat below the fold.
             IOSButton(
                 text = if (!answered) s.common.answer else if (vm.isLast) s.common.finish else s.exam.nextQuestion,
-                enabled = answered,
-                onClick = { vm.next() },
+                onClick = { if (answered) vm.next() else vm.commitCurrent() },
                 modifier = Modifier.weight(1f)
             )
         }

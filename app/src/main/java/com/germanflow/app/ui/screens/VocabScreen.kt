@@ -38,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
@@ -310,24 +313,30 @@ private fun WordRow(entry: WordEntry, isFirst: Boolean) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                    Text(
-                        text = buildString {
-                            card.article?.let { append("$it ") }
-                            append(card.word)
-                        },
-                        style = IOS.typography.body,
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (card.plural != null) {
-                        Text(
-                            text = s.vocab.plural.format(card.plural),
-                            style = IOS.typography.footnote,
-                            color = colors.textTertiary
-                        )
-                    }
-                }
+                // One Text, not a Row of two: inside a Row the word claimed
+                // its full one-line width and starved the plural to ~40dp,
+                // which wrapped it one syllable per line ("Tele / fon /
+                // num / mer / n)"). A single annotated Text wraps at word
+                // boundaries at any width.
+                Text(
+                    text = buildAnnotatedString {
+                        card.article?.let { append("$it ") }
+                        append(card.word)
+                        if (card.plural != null) {
+                            withStyle(
+                                SpanStyle(
+                                    color = colors.textTertiary,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            ) {
+                                append(" " + s.vocab.plural.format(card.plural))
+                            }
+                        }
+                    },
+                    style = IOS.typography.body,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Text(
                     text = card.meaningsEnglish.joinToString(", "),
                     style = IOS.typography.footnote,

@@ -202,10 +202,26 @@ class ExamSessionViewModel(
         answers = answers + (blockId to value)
     }
 
-    fun answer(blockId: String, value: ExerciseAnswer) {
+    fun answer(blockId: String, value: ExerciseAnswer?) {
         if (blockId in revealed) return
-        answers = answers + (blockId to value)
+        // A null value is a deliberate "reveal with nothing entered": the
+        // grader scores it 0, and the reveal still teaches (the correct
+        // answers light up). The exam must never dead-end on an exercise
+        // whose internal check button the learner cannot reach.
+        if (value != null) answers = answers + (blockId to value)
         revealed = revealed + blockId
+    }
+
+    /**
+     * Commit the current block with whatever has been entered so far and
+     * reveal it. The exam's Answer button calls this: the bottom bar is
+     * the only control guaranteed on screen, so it — not the per-block
+     * check card that may sit below the fold — must be able to finish any
+     * exercise. After the reveal the same button advances the paper.
+     */
+    fun commitCurrent() {
+        val block = currentBlock as? ExerciseBlock ?: return
+        answer(block.id, answers[block.id])
     }
 
     /** Whether the learner may move on: non-exercises always may. */
