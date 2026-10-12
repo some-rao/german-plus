@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bookmark
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
@@ -44,9 +42,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -61,18 +57,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
 import com.germanflow.app.data.progress.Badges
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
 import com.germanflow.app.ui.components.AlertAction
 import com.germanflow.app.ui.components.AlertRule
-import com.germanflow.app.ui.components.IOSButton
-import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSAlertDialog
 import com.germanflow.app.ui.components.IOSSectionHeader
@@ -87,16 +83,15 @@ import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
 import kotlinx.coroutines.delay
 import java.text.DateFormat
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM, DELETE_CONFIRM }
+private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM }
 
 /**
- * Profile tab — stats, achievements, concept book, exams, account,
- * cloud backup, and every user-facing setting.
+ * Profile tab — stats, achievements, concept book, exams, a single row into
+ * My Account, cloud backup, and every user-facing setting.
  *
  * WHY strings: every label here is app chrome, so it comes from
  * [LocalStrings] (English). German only appears inside saved-concept
@@ -105,9 +100,16 @@ private enum class ProfileDialog { THEME, GOAL, REMINDER_TIME, RESTORE_CONFIRM, 
  * @param onOpenConcepts opens the pushed saved-concepts route. A default
  * no-op so this tab composes inside the shell before that route is wired;
  * the shell (which owns the NavController) supplies the real navigate().
+ * @param onOpenAccount opens [com.germanflow.app.ui.navigation.Routes.ACCOUNT],
+ * for the same reason as [onOpenConcepts]: identity, export and deletion all
+ * live there now, so a no-op default would leave the one row that reaches
+ * them doing nothing.
  */
 @Composable
-fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
+fun ProfileScreen(
+    onOpenConcepts: () -> Unit = {},
+    onOpenAccount: () -> Unit = {}
+) {
     val container = LocalAppContainer.current
     val vm = rememberVM { ProfileViewModel(container) }
     val state by vm.fullState.collectAsState()
@@ -144,23 +146,8 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
         }
     }
 
-    // GDPR export. CreateDocument makes the system picker open the "save as"
-    // flow and hand back a Uri we may write to for this result only — no
-    // storage permission, which matters because the manifest deliberately
-    // declares just INTERNET and POST_NOTIFICATIONS. A dismissed picker
-    // returns null and is a silent no-op: "not now" is not an error.
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> if (uri != null) vm.exportTo(uri) }
-
-    // Export status auto-clears like the backup status line.
-    val export = vm.exportState
-    LaunchedEffect(export) {
-        if (export is ExportState.Done || export is ExportState.Failed) {
-            delay(4000)
-            vm.clearExportResult()
-        }
-    }
+    // GDPR export moved to My Account (AccountScreen) with the deletion
+    // block it sits in front of — this tab no longer launches the picker.
 
     LazyColumn(
         modifier = Modifier
@@ -178,6 +165,13 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.md)
             ) {
+                // Fixed 64dp footprint in BOTH states, so swapping the glyph
+                // for a photo cannot reflow the row. The tinted fill is also
+                // the FALLBACK for the image: Coil paints nothing when a load
+                // fails or the network is absent, and without a solid colour
+                // behind it that would read as a white hole punched in the
+                // header. Guests never get here with a photo at all (no
+                // Google link → no photoUrl), so they keep the glyph.
                 Box(
                     modifier = Modifier
                         .size(64.dp)
@@ -185,18 +179,45 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
                         .background(colors.accentBlue.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Person,
-                        contentDescription = s.profile.a11yProfile,
-                        tint = colors.accentBlue,
-                        modifier = Modifier.size(34.dp)
-                    )
+                    val photoUrl = vm.authUser
+                        ?.takeIf { it.isGoogleLinked }
+                        ?.photoUrl
+                        ?.takeIf { it.isNotBlank() }
+                    if (photoUrl == null) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = s.profile.a11yProfile,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    } else {
+                        // The personalisation the user asked for: their own
+                        // Google face instead of a state label. Circular,
+                        // centre-cropped, and always carrying a content
+                        // description so TalkBack still announces "Profile".
+                        AsyncImage(
+                            model = photoUrl,
+                            contentDescription = s.profile.a11yProfile,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(colors.accentBlue.copy(alpha = 0.15f))
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = vm.authUser?.let {
-                            if (it.isAnonymous) s.profile.guest else s.profile.signedIn
-                        } ?: s.profile.guest,
+                        // The account's own name when there is one, otherwise
+                        // the neutral state label — never "Guest learner",
+                        // which read as a brand on a stranger rather than a
+                        // state, and never a blank line: a linked account
+                        // with no name still has to say something.
+                        text = vm.authUser
+                            ?.takeIf { it.isGoogleLinked }
+                            ?.displayName
+                            ?.takeIf { it.isNotBlank() }
+                            ?: s.profile.guest,
                         style = IOS.typography.title,
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold
@@ -320,202 +341,84 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
             }
         }
 
-        // ── Account ──
-        // WHY above cloud backup: an anonymous uid is device-local and
-        // unrecoverable, so until the user can see which identity a backup
-        // belongs to, "backed up" quietly means "saved on this phone".
+        // ── My Account ──
+        // ONE row, not a section's worth of controls: identity, data export
+        // and account deletion moved to the dedicated My Account page
+        // (Routes.ACCOUNT), because keeping them inline put a permanently
+        // visible filled-red Delete block on a settings screen and made the
+        // whole screen read like a warning.
+        //
+        // WHY it still leads this tab: an anonymous uid is device-local and
+        // unrecoverable, so until the learner can see which identity a
+        // backup belongs to, "backed up" quietly means "saved on this phone".
         item { IOSSectionHeader(text = s.profile.account, icon = Icons.Rounded.Person) }
         item {
             val user = vm.authUser
             val linked = user?.isGoogleLinked == true
-            val identityLabel = when {
-                user == null -> null
-                // Email is the proof the link landed — and the only address
-                // another device could ever restore from.
-                linked -> user.email?.takeIf { it.isNotBlank() }
-                    ?.let { s.profile.signedInAs.format(it) } ?: s.profile.signedIn
-                else -> s.profile.guest
-            }
-            when {
-                // Not configured on this build (no generated web client id):
-                // a sign-in button here would be a promise the app cannot
-                // keep, so the section states the identity and stops.
-                !vm.googleAvailable -> IOSGroupedList {
-                    IOSGroupedSurface {
-                        IOSRow(
-                            label = identityLabel ?: s.profile.guest,
-                            icon = if (linked) Icons.Rounded.AccountCircle else Icons.Rounded.Person,
-                            iconTint = colors.accentBlue,
-                            showChevron = false
-                        )
-                    }
-                }
-
-                vm.googleSignInBusy -> IOSGroupedList(footer = s.profile.accountFooter) {
-                    IOSGroupedSurface {
-                        IOSRow(
-                            label = s.profile.connectingGoogle,
-                            icon = Icons.Rounded.AccountCircle,
-                            iconTint = colors.accentBlue,
-                            showChevron = false
-                        )
-                    }
-                }
-
-                // Signed out, or signed in but NOT Google-linked — the guest
-                // state is the whole point of this section: backup still
-                // cannot leave this device until the link happens.
-                user == null || !linked -> IOSGroupedList(footer = s.profile.accountFooter) {
-                    IOSGroupedSurface {
-                        if (user != null) {
-                            IOSRow(
-                                label = s.profile.guest,
-                                icon = Icons.Rounded.Person,
-                                iconTint = colors.textSecondary,
-                                showChevron = false
-                            )
-                            IOSRowDivider()
-                        }
-                        IOSRow(
-                            label = s.profile.continueWithGoogle,
-                            icon = Icons.Rounded.AccountCircle,
-                            iconTint = colors.accentBlue,
-                            onClick = { vm.signInWithGoogle(appContext) }
-                        )
-                    }
-                }
-
-                else -> IOSGroupedList(footer = s.profile.accountFooter) {
-                    IOSGroupedSurface {
-                        IOSRow(
-                            label = identityLabel ?: s.profile.signedIn,
-                            icon = Icons.Rounded.AccountCircle,
-                            iconTint = colors.accentBlue,
-                            showChevron = false
-                        )
-                        IOSRowDivider()
-                        IOSRow(
-                            label = s.profile.signOut,
-                            icon = Icons.AutoMirrored.Rounded.Logout,
-                            iconTint = colors.accentDestructive,
-                            onClick = vm::signOut
-                        )
-                    }
-                }
-            }
-        }
-
-        // ── Data export (GDPR right to portability) ──
-        // Deliberately INSIDE the Account section, before deletion: export
-        // and delete are the two data rights a user comes here for, and the
-        // order is "take a copy first, destroy second". It also has to live
-        // somewhere that exists for guests — the cloud backup section's rows
-        // do not — because a guest's progress is their data too.
-        item {
-            val statusText = when (vm.exportState) {
-                ExportState.Working -> s.profile.exporting
-                ExportState.Done -> s.profile.exported
-                // This branch owns its own copy — the data layer sends a
-                // typed reason, never a sentence.
-                is ExportState.Failed -> s.profile.exportFailed
-                ExportState.Idle -> s.profile.exportFooter
-            }
-            IOSGroupedList(footer = statusText) {
+            IOSGroupedList {
                 IOSGroupedSurface {
                     IOSRow(
-                        label = s.profile.exportData,
-                        icon = Icons.Rounded.SaveAlt,
-                        iconTint = colors.accentPrimary,
-                        onClick = { exportLauncher.launch(suggestedExportName()) }
+                        label = s.profile.accountScreenTitle,
+                        // Email is the proof the link landed — and the only
+                        // address another device could ever restore from.
+                        // A guest is named by their state, never by an
+                        // absence of one ("Learner", not "Guest learner").
+                        value = if (linked) {
+                            user?.email?.takeIf { it.isNotBlank() } ?: s.profile.signedIn
+                        } else {
+                            s.profile.guest
+                        },
+                        icon = Icons.Rounded.Person,
+                        iconTint = colors.accentBlue,
+                        onClick = onOpenAccount
                     )
                 }
             }
         }
 
-        // ── Account deletion ──
-        // Its own group, below sign-out and OUTSIDE every branch of the
-        // identity group above: Play requires the deletion path to exist for
-        // every account shape (guest, Google-linked, and a build with no
-        // Google at all), and its footer must claim a cloud backup only when
-        // one actually exists.
-        item {
-            IOSGroupedList(
-                footer = if (vm.authUser?.isGoogleLinked == true) {
-                    s.profile.deleteAccountFooter
-                } else {
-                    s.profile.deleteGuestFooter
-                }
-            ) {
-                IOSGroupedSurface {
-                    // A filled destructive block rather than a red label row:
-                    // this is the one control on the screen that must not be
-                    // mis-tapped into, and iOS fills destructive buttons in
-                    // contexts where the tap is the start of a chain.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(spacing.md)
-                    ) {
-                        IOSButton(
-                            text = s.profile.deleteAccount,
-                            variant = IOSButtonVariant.DESTRUCTIVE,
-                            onClick = { dialog = ProfileDialog.DELETE_CONFIRM },
-                            modifier = Modifier.fillMaxWidth(),
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = null,
-                                    tint = colors.onAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
         // ── Cloud backup ──
-        item { IOSSectionHeader(text = s.profile.cloudBackup, icon = Icons.Rounded.Cloud) }
-        item {
-            val statusText = when (val b = vm.backupState) {
-                is BackupState.Working -> when (b.kind) {
-                    BackupState.Step.BACKUP -> s.profile.backupBackingUp
-                    BackupState.Step.FETCH -> s.profile.backupFetching
-                    BackupState.Step.RESTORE -> s.profile.backupRestoring
+        // Gated on a GOOGLE link, not merely on having a session: an
+        // anonymous uid is device-local and unrecoverable, so a "backup"
+        // written under one could never be restored on another phone —
+        // presenting that as cloud backup was exactly the trap the old
+        // "Sign in for backup" row fell into. Guests get a sign-in prompt
+        // INSTEAD, which also removes their restore entry point: the
+        // restore confirmation dialog is only ever opened by
+        // [ProfileViewModel.prepareRestore], whose row lives in the gated
+        // group below, so a guest has no path to it.
+        if (vm.authUser?.isGoogleLinked == true) {
+            item { IOSSectionHeader(text = s.profile.cloudBackup, icon = Icons.Rounded.Cloud) }
+            item {
+                val statusText = when (val b = vm.backupState) {
+                    is BackupState.Working -> when (b.kind) {
+                        BackupState.Step.BACKUP -> s.profile.backupBackingUp
+                        BackupState.Step.FETCH -> s.profile.backupFetching
+                        BackupState.Step.RESTORE -> s.profile.backupRestoring
+                    }
+                    // FETCH resolves to Idle or NotFound, never Success — but the
+                    // enum forces a branch, so it mirrors the in-progress copy
+                    // rather than inventing a third outcome.
+                    is BackupState.Success -> when (b.kind) {
+                        BackupState.Step.BACKUP -> s.profile.backupSuccess
+                        BackupState.Step.FETCH -> s.profile.backupFetching
+                        BackupState.Step.RESTORE -> s.profile.backupRestored
+                    }
+                    // "No backup exists" is an expected outcome with its own copy,
+                    // not an error sentence.
+                    is BackupState.NotFound -> s.profile.backupNone
+                    // Arbitrary data-layer text (auth/network) — not translatable.
+                    is BackupState.Failed -> b.message
+                    BackupState.Idle -> vm.lastBackupAt?.let {
+                        s.profile.lastBackup.format(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)))
+                    } ?: s.profile.deviceOnly
                 }
-                // FETCH resolves to Idle or NotFound, never Success — but the
-                // enum forces a branch, so it mirrors the in-progress copy
-                // rather than inventing a third outcome.
-                is BackupState.Success -> when (b.kind) {
-                    BackupState.Step.BACKUP -> s.profile.backupSuccess
-                    BackupState.Step.FETCH -> s.profile.backupFetching
-                    BackupState.Step.RESTORE -> s.profile.backupRestored
-                }
-                // "No backup exists" is an expected outcome with its own copy,
-                // not an error sentence.
-                is BackupState.NotFound -> s.profile.backupNone
-                // Arbitrary data-layer text (auth/network) — not translatable.
-                is BackupState.Failed -> b.message
-                BackupState.Idle -> vm.lastBackupAt?.let {
-                    s.profile.lastBackup.format(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it)))
-                } ?: s.profile.deviceOnly
-            }
-            IOSGroupedList(footer = statusText) {
-                IOSGroupedSurface {
-                    // The old "Sign in for backup" row is gone: signing in is
-                    // an ACCOUNT action now (section above), and an anonymous
-                    // sign-in here was exactly the trap that made backup
-                    // device-bound. Backup itself only appears once there is
-                    // a session to attach it to.
-                    if (vm.authUser == null) {
-                        IOSRow(
-                            label = s.profile.keepsSafe,
-                            icon = Icons.Rounded.Security,
-                            iconTint = colors.accentPrimary,
-                            showChevron = false
-                        )
-                    } else {
+                IOSGroupedList(footer = statusText) {
+                    IOSGroupedSurface {
+                        // Unchanged for a linked account — only the gate in
+                        // front of this group is new. The anonymous
+                        // "keep it safe" placeholder is gone with it: a
+                        // guest never reaches this branch, and the sign-in
+                        // prompt below says more than it did.
                         IOSRow(
                             label = s.profile.backupNow,
                             icon = Icons.Rounded.Cloud,
@@ -528,6 +431,29 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
                             icon = Icons.Rounded.CloudDownload,
                             iconTint = colors.accentIndigo,
                             onClick = vm::prepareRestore
+                        )
+                    }
+                }
+            }
+        } else if (vm.googleAvailable) {
+            // Guests: the promise of backup, not the control. Same tap as
+            // My Account's "Continue with Google" — signInWithGoogle LINKS
+            // rather than replaces, so progress tied to the anonymous uid
+            // survives the upgrade.
+            //
+            // Gated on googleAvailable for the same reason My Account's
+            // identity block is: on a build with no generated web client id
+            // the chooser cannot mint a token, so the row would be a promise
+            // the app cannot keep and its tap would fail silently. Nothing
+            // is the honest rendering, not a dead button.
+            item {
+                IOSGroupedList(footer = s.profile.signInToSaveBody) {
+                    IOSGroupedSurface {
+                        IOSRow(
+                            label = s.profile.signInToSave,
+                            icon = Icons.Rounded.AccountCircle,
+                            iconTint = colors.accentBlue,
+                            onClick = { vm.signInWithGoogle(appContext) }
                         )
                     }
                 }
@@ -732,126 +658,6 @@ fun ProfileScreen(onOpenConcepts: () -> Unit = {}) {
             )
         }
 
-        ProfileDialog.DELETE_CONFIRM -> {
-            val del = vm.deletionState
-
-            // Success is a beat, not a destination: show "Account deleted",
-            // then hand back a Profile that is already reset to the guest
-            // state behind the dialog (the wipe emptied the same flows).
-            LaunchedEffect(del) {
-                if (del is DeleteState.Success) {
-                    delay(1600)
-                    vm.dismissDeletion()
-                    dialog = null
-                }
-            }
-
-            // Copy splits on whether a cloud backup actually exists: for an
-            // anonymous or signed-out session, deleteBody's claim about
-            // destroying a cloud backup would be a promise we cannot keep
-            // (most users never link Google).
-            val body = when (del) {
-                DeleteState.Working -> s.profile.deleting
-                DeleteState.Success -> null
-                DeleteState.NeedsRecentLogin -> s.profile.deleteRecentLoginBody
-                is DeleteState.Failed -> when (del.reason) {
-                    DeleteState.Reason.OFFLINE -> s.profile.deleteOfflineBody
-                    DeleteState.Reason.UNAVAILABLE,
-                    DeleteState.Reason.UNKNOWN -> s.profile.deleteFailedBody
-                }
-                DeleteState.Idle ->
-                    if (vm.authUser?.isGoogleLinked == true) s.profile.deleteBody
-                    else s.profile.deleteGuestBody
-            }
-
-            IOSAlertDialog(
-                // Never dismiss mid-run: an irreversible operation has no
-                // cancel once it has started, and pretending otherwise
-                // would show a state the run has not reached.
-                onDismiss = {
-                    if (del !is DeleteState.Working) {
-                        vm.dismissDeletion()
-                        dialog = null
-                    }
-                },
-                title = if (del is DeleteState.Success) s.profile.deleted
-                else s.profile.deleteTitle,
-                message = body,
-                actions = {
-                    when (del) {
-                        // Running: an inert Cancel, so the dialog reads as
-                        // "this cannot be interrupted" instead of hanging
-                        // with nothing on it.
-                        DeleteState.Working ->
-                            AlertAction(label = s.common.cancel, onClick = {}, enabled = false)
-
-                        DeleteState.Success ->
-                            AlertAction(
-                                label = s.common.done,
-                                emphasised = true,
-                                onClick = {
-                                    vm.dismissDeletion()
-                                    dialog = null
-                                }
-                            )
-
-                        // Stale credential — offer the re-authentication
-                        // that actually unblocks it, not the same tap.
-                        DeleteState.NeedsRecentLogin -> {
-                            AlertAction(
-                                label = if (vm.googleSignInBusy) s.profile.connectingGoogle
-                                else s.profile.continueWithGoogle,
-                                emphasised = true,
-                                enabled = !vm.googleSignInBusy,
-                                onClick = { vm.retryDeletion(appContext) }
-                            )
-                            AlertAction(
-                                label = s.common.cancel,
-                                onClick = {
-                                    vm.dismissDeletion()
-                                    dialog = null
-                                }
-                            )
-                        }
-
-                        is DeleteState.Failed -> {
-                            AlertAction(
-                                label = s.common.tryAgain,
-                                destructive = true,
-                                onClick = vm::deleteAccount
-                            )
-                            AlertAction(
-                                label = s.common.cancel,
-                                onClick = {
-                                    vm.dismissDeletion()
-                                    dialog = null
-                                }
-                            )
-                        }
-
-                        // The real confirmation: red, irreversible wording,
-                        // and Cancel is the bold (default) action — an
-                        // accidental tap lands on the safe one.
-                        DeleteState.Idle -> {
-                            AlertAction(
-                                label = s.profile.deleteConfirm,
-                                destructive = true,
-                                onClick = vm::deleteAccount
-                            )
-                            AlertAction(
-                                label = s.common.cancel,
-                                emphasised = true,
-                                onClick = {
-                                    vm.dismissDeletion()
-                                    dialog = null
-                                }
-                            )
-                        }
-                    }
-                }
-            )
-        }
-
         null -> Unit
     }
 
@@ -966,16 +772,3 @@ private fun calendarAt(hour: Int, minute: Int): Calendar =
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
-
-/**
- * Suggested filename for the save-as sheet — dated, because the exports
- * people actually keep are the ones they can tell apart a month later.
- *
- * Locale.US, not the default: a date inside a FILENAME must never pick up
- * locale-specific separators or week numbering, whatever the phone is set
- * to. `CreateDocument` shows this verbatim and the user can edit it.
- */
-private fun suggestedExportName(): String =
-    "germanplus-backup-" +
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) +
-        ".json"

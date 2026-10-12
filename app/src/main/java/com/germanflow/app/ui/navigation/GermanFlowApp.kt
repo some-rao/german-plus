@@ -34,6 +34,7 @@ import com.germanflow.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.germanflow.app.ui.glass.isGlassSupported
 import com.germanflow.app.ui.glass.rememberIosOverscrollFactory
 import com.germanflow.app.ui.legal.LegalScreen
+import com.germanflow.app.ui.screens.AccountScreen
 import com.germanflow.app.ui.screens.ExamScreen
 import com.germanflow.app.ui.screens.ExamSessionScreen
 import com.germanflow.app.ui.screens.HomeScreen
@@ -208,8 +209,11 @@ private fun ShellContent(
                     // no-op the concepts row renders but does nothing, which
                     // is worse than no row at all. Plain push, same as Home's
                     // card — pushed detail, tab bar hides, back returns.
+                    // onOpenAccount for the same reason: the account row is
+                    // now the ONLY route to identity, export and deletion.
                     ProfileScreen(
-                        onOpenConcepts = { navController.navigate(Routes.CONCEPTS) }
+                        onOpenConcepts = { navController.navigate(Routes.CONCEPTS) },
+                        onOpenAccount = { navController.navigate(Routes.ACCOUNT) }
                     )
                 }
 
@@ -256,6 +260,17 @@ private fun ShellContent(
                 // shell exists (see MainActivity / ui/legal/ConsentScreen).
                 composable(Routes.PRIVACY) {
                     LegalScreen(onBack = { navController.popBackStack() })
+                }
+
+                // My Account — same plain-push shape as CONCEPTS/PRIVACY (no
+                // arguments, no custom transitions): the tab bar hides because
+                // [Routes.tabFor] returns null for it. It owns everything that
+                // governs the identity itself — sign-in, sign-out, profile
+                // photo, data export and account deletion — which used to sit
+                // inline on Profile and made a settings screen read like a
+                // warning.
+                composable(Routes.ACCOUNT) {
+                    AccountScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

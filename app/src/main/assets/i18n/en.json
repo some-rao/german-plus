@@ -17,6 +17,7 @@
   },
   "home": {
     "greeting": "Good day",
+    "greetingName": "Good day, %s",
     "subtitleFallback": "German every day",
     "minUnit": "min",
     "goalLabel": "Daily goal",
@@ -110,7 +111,7 @@
   },
   "profile": {
     "a11yProfile": "Profile",
-    "guest": "Guest learner",
+    "guest": "Learner",
     "signedIn": "Signed in",
     "streakLine": "Day %d streak · %d min studied",
     "statStreak": "streak",
@@ -136,6 +137,10 @@
     "account": "Account",
     "accountFooter": "Sign in with Google and your progress follows you to every device.",
     "continueWithGoogle": "Continue with Google",
+    "accountScreenTitle": "My Account",
+    "accountScreenSubtitle": "Your identity, your data and your account.",
+    "signInToSave": "Sign in with Google to save your progress",
+    "signInToSaveBody": "Your streak, exam scores and saved concepts are stored on this phone only until you link a Google account. Link one and they follow you to any device.",
     "signedInAs": "Signed in as %s",
     "connectingGoogle": "Connecting to Google…",
     "deleteAccount": "Delete account",
@@ -212,6 +217,7 @@
     "typeMissing": "Type the missing word.",
     "answerLabel": "Answer: %s",
     "check": "Check",
+    "showAnswer": "Show answer",
     "matchHint": "Tap an English word, then tap the German word it belongs to.",
     "noWordList": "This exercise has no word list yet.",
     "writing": "Writing",
@@ -238,8 +244,8 @@
     "vocabBody": "Every word you meet joins a daily deck in the Vocab tab. Spaced repetition brings it back just before you would forget it.",
     "examTitle": "Test yourself",
     "examBody": "The Exam tab has a Goethe-style test per chapter. Save any rule you got wrong to your concept book and come back to it.",
-    "syncTitle": "Take it with you",
-    "syncBody": "Sign in with Google and your streak, progress and saved concepts follow you to every device.",
+    "syncTitle": "Save your progress",
+    "syncBody": "Your progress is stored on this phone only. Sign in with Google and your streak, exam scores and saved concepts are saved to your account — and follow you to any device.",
     "continueWithGoogle": "Continue with Google"
   },
   "concepts": {
@@ -259,7 +265,11 @@
     "title": "Time for German!",
     "body": "Your daily reviews are waiting for you.",
     "channelName": "Daily reminders",
-    "channelDescription": "A gentle nudge to keep your streak alive."
+    "channelDescription": "A gentle nudge to keep your streak alive.",
+    "permTitle": "Daily reminder",
+    "permBody": "German+ can nudge you once a day so your streak survives a busy week. Notifications stay silent the rest of the time.",
+    "permAllow": "Allow notifications",
+    "permLater": "Not now"
   },
   "legal": {
     "privacyTitle": "Privacy Policy",
@@ -269,55 +279,111 @@
     "policyUnavailableBody": "This copy of the privacy policy could not be loaded. The online version is always the current one.",
     "sections": [
       {
-        "heading": "What we collect",
+        "heading": "1. Who we are",
         "paragraphs": [
-          "German+ works fully without an account. Everything you learn — lessons, vocabulary reviews, exam scores and saved concepts — is stored on your device only, and is never sent anywhere unless you choose to switch on cloud backup.",
-          "If you turn on cloud backup, we store your Google account email and display name so we know which backup belongs to you, together with your learning progress: streaks, minutes studied, exam attempts, vocabulary review state and the concepts you have saved."
+          "This Privacy Policy explains how German+ (\"we\", \"us\", \"our\") handles information when you use the German+ mobile application. It is written to meet the transparency requirements of the EU General Data Protection Regulation (GDPR) and comparable privacy laws, and it applies to every user of the app wherever they live.",
+          "For the purposes of the GDPR we act as the data controller for the information described below. By using German+ you acknowledge that you have read and understood this policy."
         ]
       },
       {
-        "heading": "What we never collect",
+        "heading": "2. Information we collect",
         "paragraphs": [
-          "No location. No contacts. No photos or files. No advertising identifiers. No data is sold, rented or shared with advertisers, and there is no advertising in this app."
+          "German+ is designed so that you can use it without an account. The following information is stored on your device only and is never transmitted to us:",
+          "— Learning activity: lessons completed, vocabulary review state, exam attempts and scores, saved concepts, study minutes and streak history.",
+          "— Preferences: your daily goal, reminder time, appearance and blur settings.",
+          "— Reminder permission: whether you have allowed the app to show daily reminder notifications. This is held by your operating system, not by us.",
+          "The following information is collected only if you choose to create it:",
+          "— Google account identifiers: your Google account email address and display name, and your Google profile photograph. These are obtained from Google when you choose \"Continue with Google\", and exist only if you sign in.",
+          "— Cloud backup contents: a copy of your learning activity listed above, stored against your Google account so that it can be restored on another device.",
+          "— Profile photograph: only the photograph returned by your Google account. We never access your device gallery, camera or contacts."
         ]
       },
       {
-        "heading": "Cloud backup",
+        "heading": "3. Information we never collect",
         "paragraphs": [
-          "Cloud backup is optional and off until you sign in with Google. Your backup is stored against your Google account and is encrypted in transit and at rest. Backups are never used for advertising or analytics.",
-          "You can delete your account and every trace of your backup at any time from Profile, which removes the stored data permanently and cannot be undone."
+          "We do not collect: your precise or coarse location; your contacts; your device's advertising identifier; photographs, audio or files from your device; your name unless you supplied it through Google; or any payment information, because German+ contains no purchases.",
+          "German+ contains no advertising of any kind. We do not sell, rent, license or otherwise disclose personal information to advertisers, data brokers or marketing networks, and no personal information leaves the app for those purposes."
         ]
       },
       {
-        "heading": "Analytics and crash reports",
+        "heading": "4. How we use information",
         "paragraphs": [
-          "Anonymous usage analytics are collected only if you allow them. These record things like whether a lesson was completed, whether a review was answered and whether an exam was taken. They contain no personal information and are used only to understand which parts of the course work.",
-          "You can turn analytics off at any time in Profile, and nothing is collected before you choose.",
-          "Crash reports are collected only if you allow analytics, so that failures can be fixed. They contain technical diagnostics about what the app was doing when it failed."
+          "We use information for the following purposes and no others:",
+          "— To provide the service you asked for: storing your progress, restoring your backup on another device, and sending the daily reminder you enabled.",
+          "— To keep the service working: crash diagnostics are used to identify and fix faults.",
+          "— To improve the course: where you have allowed analytics, aggregate usage data tells us which lessons and exercises are working.",
+          "— To comply with law: where a legal obligation requires us to retain or disclose information.",
+          "Where the GDPR requires a legal basis, we rely on: performance of a contract, for cloud backup and account functions you have requested; consent, for analytics and crash reporting, which you may withdraw at any time in Profile; and legitimate interests, for basic security and fault diagnosis that does not identify you."
         ]
       },
       {
-        "heading": "Reminders and preferences",
+        "heading": "5. Analytics and crash reports",
         "paragraphs": [
-          "Your daily goal, reminder time and appearance settings are stored on your device only and are never transmitted."
+          "Analytics are off by default. Nothing is collected until you choose to allow it, and the choice is presented the first time you open the app.",
+          "If you allow analytics, we record events such as whether a lesson was completed, whether a vocabulary review was answered and whether an exam was taken. These events contain no name, no email address and no account identifier, and are used only to understand which parts of the course work.",
+          "Crash reports are governed by the same choice. If you allow them, the app reports technical diagnostics describing what it was doing when it failed. If you decline, both analytics and crash reporting are disabled.",
+          "You may change your choice at any time from Profile. Turning analytics off stops collection immediately; it does not delete events already collected, which age out on their usual schedule."
         ]
       },
       {
-        "heading": "Your rights",
+        "heading": "6. Cloud backup and where information is stored",
         "paragraphs": [
-          "You can download a copy of your learning data at any time from Profile. You can delete your account and backup from Profile. You can turn analytics off at any time. If you contact us we will correct or delete personal data we hold about you."
+          "Cloud backup is optional and is available only if you sign in with Google. Backups are stored with Google Firebase and are encrypted in transit and at rest.",
+          "Where we use a provider outside the European Economic Area, we rely on the European Commission's Standard Contractual Clauses or an equivalent recognised safeguard for the transfer of personal data.",
+          "Your backup is used only to restore your own progress. It is never used for advertising, profiling or analytics, and it is never shared with other users."
         ]
       },
       {
-        "heading": "Children",
+        "heading": "7. Sharing of information",
         "paragraphs": [
-          "German+ is intended for anyone learning German. It contains no advertising, no chat and no way for users to contact each other. If you believe a child has provided personal data, contact us and it will be removed."
+          "We share information only with the service providers that operate the app:",
+          "— Google Firebase, which provides sign-in, cloud backup and analytics.",
+          "— Google, which provides the account you choose to sign in with.",
+          "We do not share information with any other third party, and we do not make it available for marketing purposes.",
+          "We may disclose information if required to do so by law, or where necessary to protect the rights, safety or property of users — but only to the extent the law requires."
         ]
       },
       {
-        "heading": "Changes",
+        "heading": "8. How long we keep it",
         "paragraphs": [
-          "If this policy changes materially, the updated version will be shown in the app before it takes effect."
+          "Information stored on your device stays there until you clear it, uninstall the app, or delete your account.",
+          "A cloud backup is kept until you delete it — either by deleting your account from the app, or by removing it from your Google account. When you delete your account, the stored backup is permanently deleted and cannot be recovered.",
+          "Analytics and crash data are retained for a limited period and are then deleted or aggregated beyond the point of identification."
+        ]
+      },
+      {
+        "heading": "9. Your rights",
+        "paragraphs": [
+          "Subject to your local law, you have the right to:",
+          "— Access the personal data we hold about you.",
+          "— Correct inaccurate personal data.",
+          "— Delete your personal data, including your account and backup.",
+          "— Receive a portable copy of your data in a machine-readable format.",
+          "— Restrict or object to how your data is processed.",
+          "— Withdraw consent at any time, without affecting processing that already took place.",
+          "Two of these need no request: you can export a copy of your data from Profile, and you can delete your account and its backup from Profile. Both take effect immediately. For anything else, use the contact details in section 12 and we will respond within one month."
+        ]
+      },
+      {
+        "heading": "10. Children's privacy",
+        "paragraphs": [
+          "German+ is suitable for learners of any age and contains no advertising, no chat, no social features and no way for users to identify or contact one another.",
+          "We do not knowingly collect personal data from children. If you believe a child has provided personal data through the app, contact us and it will be deleted."
+        ]
+      },
+      {
+        "heading": "11. Security and changes to this policy",
+        "paragraphs": [
+          "Backups are encrypted in transit and at rest, and data on your device is protected by the security of your operating system. No method of transmission or storage is completely secure, so we cannot guarantee absolute security.",
+          "We may update this policy as the app changes. Material changes will be announced in the app before they take effect, and the date below will be updated. Continued use after a change takes effect means you accept the revised policy."
+        ]
+      },
+      {
+        "heading": "12. Contact",
+        "paragraphs": [
+          "For any question about this policy, or to exercise any of the rights in section 9, contact us at:",
+          "PRIVACY_CONTACT_EMAIL_PLACEHOLDER",
+          "If you are in the European Union you also have the right to lodge a complaint with your local data protection supervisory authority."
         ]
       }
     ]
@@ -327,6 +393,8 @@
     "body": "German+ uses analytics to understand which lessons work. Nothing is sold or shared with advertisers, and no analytics runs unless you allow it.",
     "accept": "Allow analytics",
     "decline": "Not now",
-    "footer": "You can change this later in Profile."
+    "footer": "You can change this later in Profile.",
+    "checkbox": "Share anonymous usage analytics",
+    "continueButton": "Continue"
   }
 }

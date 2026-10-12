@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Quiz
@@ -41,6 +42,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.germanflow.app.data.auth.AuthUser
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.pearlAtmosphere
@@ -82,12 +85,29 @@ private data class TourPage(
  * [googleAvailable] is false the pager falls back to exactly the original
  * four pages and [onSignInGoogle] is never reachable.
  *
+ * Once a Google link actually lands, the last page STOPS inviting a second
+ * sign-in and shows a confirmation instead ([googleAccount] goes non-null).
+ * The button used to be static — it could not know the link succeeded, so
+ * it kept offering "Continue with Google" to somebody who had just
+ * successfully continued with Google. The state arrives from
+ * [com.germanflow.app.data.auth.AuthRepository.observeAuthState] via the
+ * Activity, which owns the container; the tour itself is rendered before
+ * any screen (and therefore any ViewModel) exists, so collecting the flow
+ * here would mean threading a container into a screen that has never
+ * needed one. A dismissed account chooser changes nothing on this flow,
+ * so the button simply stays put — which is also the correct answer.
+ *
  * Renders OUTSIDE the nav shell (see MainActivity), so unlike tab screens
  * it does not inherit the shell's safe-drawing padding — it applies its own.
  * The pearl atmosphere still runs edge-to-edge behind the system bars,
  * exactly like the shell does.
  *
  * @param googleAvailable whether a Google sign-in can work on this build.
+ * @param googleAccount the Google-LINKED account, or null. Anonymous
+ * sessions do NOT count: Firebase can sign a guest in anonymously behind
+ * the scenes (backup and sync do), and a guest who has not linked Google
+ * must still be offered the sign-in — otherwise the tour would thank them
+ * for an account they never made.
  * @param onSignInGoogle links the fresh session to Google from the sync page.
  */
 @Composable
@@ -95,6 +115,7 @@ fun OnboardingScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
     googleAvailable: Boolean = false,
+    googleAccount: AuthUser? = null,
     onSignInGoogle: () -> Unit = {}
 ) {
     val spacing = IOS.spacing
@@ -152,9 +173,24 @@ fun OnboardingScreen(
     val pagerState = rememberPagerState { pages.size }
     val currentPage = pagerState.currentPage
     val isLastPage = currentPage == pages.lastIndex
-    // The sync page carries two stacked actions (sign in, or start learning
-    // without it). The reserved height depends on the page COUNT — never on
-    // which page is showing — so the dots still never jump mid-swipe.
+    // Confirmation copy for a link that already landed. Reuses Profile's
+    // "Signed in as %s" rather than minting a second key that could drift
+    // away from it; a session with neither a name nor an email still gets
+    // the plain "Signed in" instead of the string with a hole in it.
+    val accountLabel = googleAccount?.let { account ->
+        val name = account.displayName?.takeIf { it.isNotBlank() }
+            ?: account.email?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            String.format(Locale.getDefault(), s.profile.signedInAs, name)
+        } else {
+            s.profile.signedIn
+        }
+    }
+    // The sync page is always TWO rows tall — the sign-in button plus "start
+    // learning", or, once Google is linked, the confirmation row plus "start
+    // learning". The reserved height depends on the page COUNT (and this
+    // flag) — never on which page is showing, and never on auth state — so
+    // the dots still never jump mid-swipe or mid-sign-in.
     val ctaHeight =
         if (googleAvailable) spacing.buttonHeight * 2 + spacing.xs else spacing.buttonHeight
 
@@ -222,23 +258,42 @@ fun OnboardingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Same copy as Profile's account row — one phrase
-                            // for "Continue with Google" across the app, rather
-                            // than a second string key that could drift.
-                            IOSButton(
-                                text = s.onboarding.continueWithGoogle,
-                                onClick = onSignInGoogle,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(spacing.xs))
-                            // Signing in stays OPTIONAL: "Start learning"
-                            // finishes the tour with no account at all.
-                            IOSButton(
-                                text = s.onboarding.start,
-                                onClick = onFinished,
-                                variant = IOSButtonVariant.SECONDARY,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            val label = accountLabel
+                            if (label != null) {
+                                // Signed in: this is a CONFIRMATION, not a
+                                // second invitation. Same two-row footprint
+                                // as the unsigned-in pair, so the dots do
+                                // not move when the link lands, and "Start
+                                // learning" becomes the only (primary) action.
+                                GoogleLinkedNotice(
+                                    label = label,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(spacing.xs))
+                                IOSButton(
+                                    text = s.onboarding.start,
+                                    onClick = onFinished,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                // Same copy as Profile's account row — one phrase
+                                // for "Continue with Google" across the app, rather
+                                // than a second string key that could drift.
+                                IOSButton(
+                                    text = s.onboarding.continueWithGoogle,
+                                    onClick = onSignInGoogle,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(spacing.xs))
+                                // Signing in stays OPTIONAL: "Start learning"
+                                // finishes the tour with no account at all.
+                                IOSButton(
+                                    text = s.onboarding.start,
+                                    onClick = onFinished,
+                                    variant = IOSButtonVariant.SECONDARY,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     } else if (isLastPage) {
                         IOSButton(
@@ -327,6 +382,53 @@ private fun TourPageContent(
             style = IOS.typography.body,
             color = colors.textSecondary,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * The last page's signed-in state: a button-height confirmation row in the
+ * exact tint of the SECONDARY "Start learning" button it replaces, so the
+ * two-row CTA stack reads as the same object before and after the link
+ * lands — same height, same rhythm, same dots.
+ *
+ * Not a button: the sign-in is done and there is nothing left to tap, so
+ * the row is informational (no press tint, no press scale) and the only
+ * action left on the page is "Start learning".
+ */
+@Composable
+private fun GoogleLinkedNotice(
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = IOS.colors
+    val spacing = IOS.spacing
+
+    Row(
+        modifier = modifier
+            .height(spacing.buttonHeight)
+            .clip(RoundedCornerShape(spacing.radiusMd))
+            .background(colors.accentBlue.copy(alpha = 0.12f))
+            .padding(horizontal = spacing.md),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.CheckCircle,
+            contentDescription = null,
+            tint = colors.accentBlue,
+            modifier = Modifier.size(spacing.md)
+        )
+        Spacer(Modifier.width(spacing.xs))
+        // A Google display name can be longer than the slot — ellipsised
+        // rather than wrapped, which would push the dots off their line.
+        Text(
+            text = label,
+            style = IOS.typography.subheadline,
+            color = colors.accentBlue,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -71,6 +71,14 @@ data class CommonStrings(
 @Serializable
 data class HomeStrings(
     val greeting: String = "Good day",
+
+    /**
+     * Greeting with the Google account's own name — the one
+     * personalisation the app does. Falls back to [greeting] whenever the
+     * name is missing, because a greeting that reads "Good day, null" is
+     * worse than no name at all.
+     */
+    val greetingName: String = "Good day, %s",
     val subtitleFallback: String = "German every day",
     val minUnit: String = "min",
     val goalLabel: String = "Daily goal",
@@ -190,7 +198,16 @@ data class SectionStrings(
 @Serializable
 data class ProfileStrings(
     val a11yProfile: String = "Profile",
-    val guest: String = "Guest learner",
+    /**
+     * Identity label for a session with no Google link.
+     *
+     * Was "Guest learner" — it read as a brand on a stranger rather than
+     * a state, and it was printed on every surface a signed-out learner
+     * touched. A guest is the app's DEFAULT, so calling attention to the
+     * absence of an account is wrong; this now names the person instead
+     * ("Learner") and the sign-in nudge below does the asking.
+     */
+    val guest: String = "Learner",
     val signedIn: String = "Signed in",
     val streakLine: String = "Day %d streak · %d min studied",
     val statStreak: String = "streak",
@@ -223,6 +240,12 @@ data class ProfileStrings(
     val account: String = "Account",
     val accountFooter: String = "Sign in with Google and your progress follows you to every device.",
     val continueWithGoogle: String = "Continue with Google",
+
+    /** Dedicated My Account page — everything identity-related lives here. */
+    val accountScreenTitle: String = "My Account",
+    val accountScreenSubtitle: String = "Your identity, your data and your account.",
+    val signInToSave: String = "Sign in with Google to save your progress",
+    val signInToSaveBody: String = "Your streak, exam scores and saved concepts are stored on this phone only until you link a Google account. Link one and they follow you to any device.",
     val signedInAs: String = "Signed in as %s",
     val connectingGoogle: String = "Connecting to Google…",
 
@@ -371,8 +394,8 @@ data class OnboardingStrings(
      * [start] returns to being the last page's own CTA — a screen that
      * promises sync it cannot perform is worse than one that omits it.
      */
-    val syncTitle: String = "Take it with you",
-    val syncBody: String = "Sign in with Google and your streak, progress and saved concepts follow you to every device.",
+    val syncTitle: String = "Save your progress",
+    val syncBody: String = "Your progress is stored on this phone only. Sign in with Google and your streak, exam scores and saved concepts are saved to your account — and follow you to any device.",
     val continueWithGoogle: String = "Continue with Google"
 )
 
@@ -412,7 +435,20 @@ data class ReminderStrings(
     val title: String = "Time for German!",
     val body: String = "Your daily reviews are waiting for you.",
     val channelName: String = "Daily reminders",
-    val channelDescription: String = "A gentle nudge to keep your streak alive."
+    val channelDescription: String = "A gentle nudge to keep your streak alive.",
+
+    /**
+     * Soft lead-in for the POST_NOTIFICATIONS runtime request (API 33+).
+     *
+     * Shown before the system dialog rather than dropping an unexplained
+     * permission prompt on a first-launch learner: the OS dialog with no
+     * context is the single most commonly refused prompt there is, and a
+     * refusal costs the reminder feature for the whole session.
+     */
+    val permTitle: String = "Daily reminder",
+    val permBody: String = "German+ can nudge you once a day so your streak survives a busy week. Notifications stay silent the rest of the time.",
+    val permAllow: String = "Allow notifications",
+    val permLater: String = "Not now"
 )
 
 /** One heading-and-paragraphs block of the privacy policy. */
@@ -461,7 +497,21 @@ data class ConsentStrings(
     val body: String = "German+ uses analytics to understand which lessons work. Nothing is sold or shared with advertisers, and no analytics runs unless you allow it.",
     val accept: String = "Allow analytics",
     val decline: String = "Not now",
-    val footer: String = "You can change this later in Profile."
+    val footer: String = "You can change this later in Profile.",
+
+    /**
+     * The prompt is a TICKED checkbox plus one Continue button, not two
+     * equal buttons: unchecking and continuing is how a learner declines.
+     *
+     * NOTE — flagged to the product owner at build time: a pre-ticked
+     * box is not, under EDPB guidance or the Planet49 line of case law,
+     * freely given consent. It is what was asked for, the box is
+     * unambiguously visible and one tap from off, and declining is never
+     * obstructed — but it is the weaker of the two designs and should be
+     * revisited if the app is ever aimed at the EU specifically.
+     */
+    val checkbox: String = "Share anonymous usage analytics",
+    val continueButton: String = "Continue"
 )
 
 /**

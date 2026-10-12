@@ -27,7 +27,17 @@ data class AuthUser(
     val isAnonymous: Boolean,
     val providers: List<String> = emptyList(),
     val email: String? = null,
-    val displayName: String? = null
+    val displayName: String? = null,
+    /**
+     * The Google account's profile photo, as a URL string.
+     *
+     * Nullable and OPTIONAL everywhere it is read: an anonymous session has
+     * none, a linked account may have one that fails to download, and the
+     * whole app must keep working with no network and no Firebase config.
+     * The UI degrades to the person glyph rather than rendering a hole, so
+     * nothing here may ever be assumed non-null by callers.
+     */
+    val photoUrl: String? = null
 ) {
     /**
      * True once Google has been LINKED onto this session.
@@ -223,7 +233,13 @@ class AuthRepository {
         // Only present once Google is linked — the account picker is the
         // first place the user's email exists at all in guest mode.
         email = email,
-        displayName = displayName
+        displayName = displayName,
+        // The one piece of the Google profile the UI shows without asking:
+        // stringified so AuthUser never carries a platform type (same rule
+        // as every other field here), and null for anonymous sessions —
+        // which is exactly what makes the avatar degrade to a glyph.
+        // `this` is the FirebaseUser receiver, so `photoUrl` is its Uri.
+        photoUrl = this.photoUrl?.toString()
     )
 
     private companion object {

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.germanflow.app.data.auth.AuthUser
 import com.germanflow.app.data.progress.WeekDayEntry
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
@@ -78,6 +79,20 @@ fun HomeScreen(
     val spacing = IOS.spacing
     val s = LocalStrings.current
 
+    // Greeting personalisation — the ONLY thing Home needs auth for.
+    //
+    // Read straight from the container rather than from [HomeViewModel],
+    // which is deliberately about learning progress and knows nothing about
+    // identity: LocalAppContainer is already in scope here, and asking the
+    // ViewModel to grow an auth dependency would couple it to a repository
+    // its state flow has no other use for. [remember] keys the flow so the
+    // FirebaseAuth listener is registered ONCE per container, not on every
+    // recomposition (a fresh callbackFlow each pass would attach and detach
+    // a listener every frame). The flow completes immediately with null on a
+    // build with no Firebase config, so guest mode is unaffected.
+    val authFlow = remember(container) { container.auth.observeAuthState() }
+    val authUser: AuthUser? by authFlow.collectAsState(initial = null)
+
     // First frame — while the roadmap seeds and progress loads, the page
     // mirrors its own layout in pulsing blocks instead of flashing empty
     // cards at "0" before the real numbers arrive.
@@ -85,6 +100,16 @@ fun HomeScreen(
         HomeSkeleton()
         return
     }
+
+    // Their own name when there is one — a Google-linked account is the only
+    // place a name exists — and the plain greeting otherwise. Falls back
+    // rather than printing "Good day, null": see [HomeStrings.greetingName].
+    val greetingName = authUser
+        ?.takeIf { it.isGoogleLinked }
+        ?.displayName
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+    val greeting = greetingName?.let { s.home.greetingName.format(it) } ?: s.home.greeting
 
     LazyColumn(
         modifier = Modifier
@@ -106,7 +131,7 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = s.home.greeting,
+                        text = greeting,
                         style = IOS.typography.displayMedium,
                         color = colors.textPrimary,
                         fontWeight = FontWeight.Bold

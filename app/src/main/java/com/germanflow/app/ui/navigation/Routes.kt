@@ -34,6 +34,15 @@ object Routes {
     const val CONCEPTS = "concepts"
 
     /**
+     * My Account — a dedicated page for everything that governs the
+     * identity itself: sign-in, sign-out, profile photo, data export and
+     * account deletion. It exists because all of that used to sit inline
+     * on Profile, where a permanently visible red "Delete account" block
+     * made a settings screen read like a warning.
+     */
+    const val ACCOUNT = "account"
+
+    /**
      * Privacy policy — pushed detail, tab bar hides. Reachable from Profile's
      * About section and from the analytics consent prompt.
      */

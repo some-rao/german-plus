@@ -1,10 +1,18 @@
 package com.germanflow.app
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.germanflow.app.core.Analytics
@@ -21,7 +32,11 @@ import com.germanflow.app.data.auth.GoogleAuth
 import com.germanflow.app.data.auth.GoogleSignInResult
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
+import com.germanflow.app.ui.components.AlertAction
+import com.germanflow.app.ui.components.AlertRule
+import com.germanflow.app.ui.components.IOSAlertDialog
 import com.germanflow.app.ui.glass.LocalReduceDynamicBlur
+import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.i18n.ProvideStrings
 import com.germanflow.app.ui.legal.ConsentScreen
 import com.germanflow.app.ui.legal.LegalScreen
@@ -58,9 +73,50 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as GermanFlowApplication).container
+
+        // One-shot notification pre-permission latch ("once per install",
+        // not "once per DataStore"): kept in its OWN SharedPreferences file
+        // rather than in SettingsRepository's DataStore so this wave's
+        // change stays inside the files it owns — the prompt is an
+        // Activity-level concern, it is not a user-facing setting (there is
+        // nothing to re-toggle; Profile owns reminders from here on), and a
+        // second store costs one tiny synchronous read instead of a schema
+        // change in a file other workstreams may touch.
+        //
+        // Read SYNCHRONOUSLY, unlike the DataStore gates above: a
+        // SharedPreferences read has no async "placeholder value" trap —
+        // the first value IS the value, so there is nothing for the splash
+        // to wait for and no gate enum to keep it from flashing.
+        // Absent key = never asked. A read that cannot be trusted defaults
+        // to TRUE (already asked): asking again forever is the worse
+        // failure, because there is nothing to write the answer to either.
+        val firstRunPrefs = getSharedPreferences(FIRST_RUN_PREFS, Context.MODE_PRIVATE)
+        val notifAsked = runCatching {
+            firstRunPrefs.getBoolean(KEY_NOTIF_ASKED, false)
+        }.getOrDefault(true)
+
         setContent {
             val settings by container.settings.settings
                 .collectAsState(initial = AppSettings())
+
+            // Live auth state, for the tour's Google button (and the sync
+            // page that carries it). This is the fix for the "it signed me
+            // in but the button still says Continue with Google" bug: the
+            // button used to be static and could not see the link land.
+            // Collected HERE rather than inside OnboardingScreen because
+            // the tour renders before any screen — and therefore any
+            // ViewModel — exists, and threading a container into it just to
+            // observe a flow would be a second reason for the screen to
+            // know about DI. With no Firebase configured the flow emits
+            // null and closes, so guest mode is unaffected.
+            //
+            // The flow itself is `remember`ed: `observeAuthState()` builds a
+            // fresh cold flow per call, and collectAsState restarts
+            // collection whenever its flow key changes identity — so an
+            // un-remembered call would re-register the FirebaseAuth listener
+            // on every recomposition for nothing.
+            val authState = remember { container.auth.observeAuthState() }
+            val authUser by authState.collectAsState(initial = container.auth.currentUser())
 
             // Analytics follows the persisted answer wherever it was given:
             // the first-run prompt below and Profile's privacy toggle write
@@ -135,6 +191,18 @@ class MainActivity : ComponentActivity() {
                                 }
                                 OnboardingScreen(
                                     googleAvailable = googleAvailable,
+                                    // Only a GOOGLE-LINKED session counts.
+                                    // An anonymous sign-in (backup and sync
+                                    // do that silently) must not flip the
+                                    // button: that learner still has no
+                                    // account and should still be invited.
+                                    // The flow — not a callback from the
+                                    // sign-in below — is what makes a
+                                    // dismissal/failure a non-event: the
+                                    // state simply never changes, so the
+                                    // button stays put.
+                                    googleAccount = authUser
+                                        ?.takeIf { it.isGoogleLinked },
                                     // Straight through the container, not a
                                     // ViewModel: the tour renders before any screen
                                     // (and therefore any screen ViewModel) exists,
@@ -184,21 +252,19 @@ class MainActivity : ComponentActivity() {
                                     LegalScreen(onBack = { readingPolicy = false })
                                 } else {
                                     ConsentScreen(
-                                        onAccept = {
+                                        onContinue = { allowAnalytics ->
                                             // Effect first, persistence
                                             // underneath: the answer takes
                                             // hold THIS frame (nothing more is
                                             // logged) and survives restart.
-                                            Analytics.setEnabled(true)
+                                            // The box's value at the moment
+                                            // Continue was pressed is the whole
+                                            // answer — checked shares, unchecked
+                                            // does not.
+                                            Analytics.setEnabled(allowAnalytics)
                                             lifecycleScope.launch {
-                                                container.settings.setAnalyticsConsent(true)
-                                            }
-                                            consentGate.value = ConsentGate.DECIDED
-                                        },
-                                        onDecline = {
-                                            Analytics.setEnabled(false)
-                                            lifecycleScope.launch {
-                                                container.settings.setAnalyticsConsent(false)
+                                                container.settings
+                                                    .setAnalyticsConsent(allowAnalytics)
                                             }
                                             consentGate.value = ConsentGate.DECIDED
                                         },
@@ -206,13 +272,61 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                GermanFlowApp()
+                                Box(Modifier.fillMaxSize()) {
+                                    GermanFlowApp()
+
+                                    // Notification pre-permission, sequenced
+                                    // LAST and ONLY here: this branch composes
+                                    // once the tour flag is true AND the consent
+                                    // gate has left NOT_ASKED, so the sequence
+                                    // is tour → consent → app → this compact
+                                    // overlay — never a third full screen, and
+                                    // never stacked on top of either first-run
+                                    // prompt. `notifAsked` is the install-time
+                                    // latch read in onCreate; the SDK check
+                                    // keeps it off entirely below API 33, where
+                                    // POST_NOTIFICATIONS does not exist and
+                                    // there is nothing to ask for.
+                                    if (!notifAsked && Build.VERSION.SDK_INT >= 33) {
+                                        NotificationPrePermissionPrompt(
+                                            onAsked = {
+                                                // Latched the moment the
+                                                // prompt is DECIDED on, not
+                                                // when it is answered: a
+                                                // process killed mid-dialog
+                                                // must not come back and ask
+                                                // again. "Allow", "Not now"
+                                                // and a tap outside all count
+                                                // as asked — so does a device
+                                                // that already had the
+                                                // permission granted.
+                                                firstRunPrefs.edit()
+                                                    .putBoolean(KEY_NOTIF_ASKED, true)
+                                                    .apply()
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private companion object {
+        /**
+         * FIRST-RUN-only latches that are deliberately NOT user settings —
+         * there is nothing to re-toggle and nothing to export. Currently
+         * just "have we ever asked about notifications". Kept out of the
+         * settings DataStore so this file stays self-contained; see the
+         * read in [onCreate] for why a synchronous read is safe here.
+         */
+        const val FIRST_RUN_PREFS = "first_run"
+
+        /** Absent = never asked (defaults to false on read). */
+        const val KEY_NOTIF_ASKED = "notification_permission_asked"
     }
 }
 
@@ -235,4 +349,86 @@ private enum class ConsentGate {
 
     /** Landed with an answer, or an unreadable store — never prompt. */
     DECIDED
+}
+
+/**
+ * Pre-permission for [android.Manifest.permission.POST_NOTIFICATIONS] — the
+ * compact "would you like a daily nudge?" that comes AFTER the tour and the
+ * consent prompt, never as a third full screen.
+ *
+ * Why the lead-in exists at all: on API 33+ the OS dialog appears the first
+ * time the reminder feature is armed, and an unexplained system dialog with
+ * no context is the single most commonly refused prompt there is — a refusal
+ * then costs the reminder feature silently, because the OS remembers it.
+ * [com.germanflow.app.ui.screens.ProfileScreen]'s reminder toggle re-asks
+ * later with that context if the answer was no; this one asks exactly once
+ * per install and then never mentions it again.
+ *
+ * Dismissible three ways — "Not now", a tap on the scrim, or simply walking
+ * away from it — and NONE of them is an error state: a learner who says no
+ * here is not blocked from anything, and the flag written above means this
+ * install never asks over this prompt again.
+ *
+ * @param onAsked fired the moment the prompt is about to be shown (or the
+ * moment it is found to be unnecessary), so the caller can latch the
+ * once-per-install flag.
+ */
+@Composable
+private fun NotificationPrePermissionPrompt(onAsked: () -> Unit) {
+    val context = LocalContext.current
+    val s = LocalStrings.current
+    var visible by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* granted or refused — Profile's reminder toggle owns whatever comes next */ }
+
+    LaunchedEffect(Unit) {
+        // Latch first: whatever the learner answers, this install has now
+        // been asked — so a process killed mid-dialog cannot come back and
+        // ask again. The caller's condition reads a SNAPSHOT of the flag
+        // from onCreate, so this node idles (rather than unmounts) until
+        // the next Activity; `visible` is what actually ends the dialog.
+        // If notifications are ALREADY allowed (an upgrading user whose
+        // Profile toggle asked first) the dialog would only be theatre, so
+        // it is skipped entirely.
+        onAsked()
+        val alreadyGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!alreadyGranted) visible = true
+    }
+
+    if (visible) {
+        // The app's own alert kit, over the shell — an overlay, not a route:
+        // the tour → consent → app sequence gains no fourth screen, and the
+        // shell underneath keeps running (and stays reachable the moment
+        // the scrim is tapped).
+        IOSAlertDialog(
+            onDismiss = { visible = false },
+            title = s.reminder.permTitle,
+            message = s.reminder.permBody
+        ) {
+            AlertAction(
+                label = s.reminder.permAllow,
+                emphasised = true,
+                onClick = {
+                    visible = false
+                    // API-gated at the call site AND here: launching a
+                    // RequestPermission for a permission the platform
+                    // does not declare is a crash on old devices, and two
+                    // cheap checks are worth one crash.
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            )
+            AlertRule()
+            AlertAction(
+                label = s.reminder.permLater,
+                onClick = { visible = false }
+            )
+        }
+    }
 }

@@ -18,7 +18,9 @@ import androidx.room.withTransaction
  * Cloud backup of local progress — Firestore users/{uid}/progress.
  *
  * Direction policy (v1, surfaced in Profile in P6):
- *   upload   → explicit "Back up now" + after study milestones
+ *   upload   → explicit "Back up now" + [AutoBackup]'s two silent triggers
+ *              (app start, and section completion — same payload, so one
+ *              method serves all three; the write-rate rules live there)
  *   download → explicit "Restore" button (never automatic, never
  *              silently overwrites local progress)
  *

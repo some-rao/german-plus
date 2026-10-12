@@ -11,6 +11,7 @@ import com.germanflow.app.core.Logger
 import com.germanflow.app.data.content.ContentRepository
 import com.germanflow.app.data.content.models.Block
 import com.germanflow.app.data.content.models.ExerciseBlock
+import com.germanflow.app.data.cloud.AutoBackup
 import com.germanflow.app.data.content.models.Section
 import com.germanflow.app.data.content.models.VocabBank
 import com.germanflow.app.data.progress.ExerciseAnswer
@@ -190,7 +191,16 @@ class SectionViewModel(
 
     /**
      * Completion: unlock next section, log study minutes (first
-     * completion only), promote chapter words into the SRS deck.
+     * completion only), promote chapter words into the SRS deck, then hand
+     * the new state to [AutoBackup].
+     *
+     * The backup is fire-and-forget and last on purpose: it must see the
+     * snapshot AFTER `completeSection`, `recordStudy` and the SRS sync have
+     * landed, and it must never delay `onFinished()` — which is the
+     * navigation out of this screen. It is deliberately outside the
+     * `!wasDone` guard too: a revisit still changes what a backup would
+     * contain (a better practice score, promoted cards), and the 45s
+     * debounce inside AutoBackup is what keeps that from costing writes.
      */
     fun finish(onFinished: () -> Unit) {
         if (finished) {
@@ -219,6 +229,12 @@ class SectionViewModel(
                     )
                 }
                 (uiState as? SectionUi.Loaded)?.vocab?.let { c.srs.syncFromVocab(it) }
+
+                // Silent cloud backup of what was just recorded. No-op for a
+                // guest, an anonymous session or a build without Firebase
+                // config, and it returns before the write starts, so a slow
+                // or offline network can never hold up `onFinished()`.
+                AutoBackup.runAfterSection(c)
             }.onFailure { Logger.e(TAG, "finish failed", it) }
             onFinished()
         }
