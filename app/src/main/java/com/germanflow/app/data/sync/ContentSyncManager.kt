@@ -113,6 +113,13 @@ object ContentSyncManager {
         val newFiles = bookkeeping.files.toMutableMap()
         val dir = curriculumDir(context)
 
+        // Every file the REMOTE says we need — tracked independently of
+        // newFiles, because newFiles is seeded from the previous bookkeeping
+        // and therefore already contains everything we are trying to prune.
+        // Deriving `referenced` from it made the stale set empty by
+        // construction, so a restructured chapter never lost its old files.
+        val referenced = mutableSetOf<String>()
+
         fun download(key: String, url: String): Boolean {
             return when (val r = fetch(url)) {
                 is AppResult.Success -> {
@@ -146,13 +153,23 @@ object ContentSyncManager {
             if (indexChanged || !File(dir, indexKey).exists()) {
                 if (download(indexKey, "$baseUrl${chapter.indexFile}")) {
                     newFiles[indexKey] = chapter.version
-                } else continue  // keep old index; nothing else to compare against
+                } else {
+                    // No index: we cannot know what this chapter now
+                    // references, so nothing under it may be pruned.
+                    bookkeeping.files.keys
+                        .filter { it.startsWith("${chapter.id}/") }
+                        .forEach { referenced += it }
+                    continue
+                }
             }
+
+            referenced += indexKey
 
             // Parse the LOCAL index (cache or asset) to learn section versions.
             val index = ContentRepository.loadIndex(context, chapter.id).getOrNull() ?: continue
 
             fun syncFile(key: String, version: Int, remoteRelPath: String) {
+                referenced += key
                 val local = File(dir, key)
                 val changed = (bookkeeping.files[key] ?: 0) < version || !local.exists()
                 if (changed && download(key, "$baseUrl$remoteRelPath")) {
@@ -170,11 +187,13 @@ object ContentSyncManager {
         // Prune: cached files no longer referenced by the remote manifest/indexes
         // get deleted from bookkeeping (files stay but are ignored; a full prune
         // only drops files older versions referenced).
-        val referenced = newFiles.keys
         val stale = bookkeeping.files.keys - referenced
         if (stale.isNotEmpty()) {
             Logger.i(TAG, "Pruning stale entries: $stale")
-            stale.forEach { key -> File(dir, key).delete() }
+            stale.forEach { key ->
+                newFiles.remove(key)
+                File(dir, key).delete()
+            }
         }
 
         // Persist the manifest itself. It's the only thing that tells the app
