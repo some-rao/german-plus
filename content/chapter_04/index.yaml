@@ -1,0 +1,62 @@
+schemaVersion: 2
+chapterId: chapter_04
+number: 4
+level: A1
+titleGerman: Guten Appetit!
+titleEnglish: Food, Shopping & Meals
+descriptionEnglish: >-
+  Food and meals, shops and shopping, talk at the table. Accusative,
+  mögen and möchte, verb in position 2.
+vocabFile: vocab.json
+examFile: exam.json
+sections:
+  - id: p01
+    title: Essen und Trinken — die ersten Bilder
+    file: p01.json
+    version: 1
+    estimatedMin: 6
+  - id: p02
+    title: Kaffee und Kuchen, Abendessen
+    file: p02.json
+    version: 1
+    estimatedMin: 7
+  - id: p03
+    title: "Kommt ihr? — Einkaufen planen"
+    file: p03.json
+    version: 1
+    estimatedMin: 8
+  - id: p04
+    title: Einkaufen im Supermarkt — Gespräche führen
+    file: p04.json
+    version: 1
+    estimatedMin: 8
+  - id: p05
+    title: Die Grillparty — Gespräche beim Essen
+    file: p05.json
+    version: 1
+    estimatedMin: 9
+  - id: p06
+    title: Frühstück, Mittagessen, Abendessen — Was essen Sie?
+    file: p06.json
+    version: 1
+    estimatedMin: 10
+  - id: p07
+    title: Wörter lernen — Mindmaps, Paare, Gruppen
+    file: p07.json
+    version: 1
+    estimatedMin: 7
+  - id: p08
+    title: Berufe rund um Essen — Koch am Bodensee
+    file: p08.json
+    version: 1
+    estimatedMin: 8
+  - id: p09
+    title: Die Netzwerk-WG — hören und sehen
+    file: p09.json
+    version: 1
+    estimatedMin: 8
+  - id: p10
+    title: "Kurz und klar: Was du kannst"
+    file: p10.json
+    version: 1
+    estimatedMin: 5

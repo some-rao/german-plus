@@ -1,0 +1,480 @@
+schemaVersion: 2
+chapterId: chapter_01
+words:
+  - id: w_butterbrot
+    word: Butterbrot
+    partOfSpeech: NOUN
+    level: A1
+    article: das
+    gender: NEUTER
+    plural: Butterbrote
+    ipa: /ˈbutɐbʁɔt/
+    meaningsEnglish:
+      - bread and butter
+      - slice of bread
+    domainTags:
+      - Food
+    definitionGerman: Brot mit Butter darauf.
+    exampleGerman: Das Butterbrot heißt auf Russisch buterbrod.
+    exampleEnglish: In Russian, bread and butter is buterbrod.
+    sectionIds: [p01, p02]
+
+  - id: w_flasche
+    word: Flasche
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Flaschen
+    ipa: /ˈflaʃə/
+    meaningsEnglish:
+      - bottle
+    domainTags:
+      - Food
+    definitionGerman: Ein Gefäß für Getränke.
+    exampleGerman: Die Flasche heißt auf Serbisch flaša.
+    exampleEnglish: In Serbian, bottle is flaša.
+    sectionIds: [p01, p02]
+
+  - id: w_koffer
+    word: Koffer
+    partOfSpeech: NOUN
+    level: A1
+    article: der
+    gender: MASCULINE
+    plural: Koffer
+    ipa: /ˈkɔfɐ/
+    meaningsEnglish:
+      - suitcase
+    domainTags:
+      - Travel
+    definitionGerman: Eine Tasche für eine Reise.
+    exampleGerman: Der Koffer ist von Alexander.
+    exampleEnglish: The suitcase is Alexander's.
+    sectionIds: [p01, p02]
+
+  - id: w_handtuch
+    word: Handtuch
+    partOfSpeech: NOUN
+    level: A1
+    article: das
+    gender: NEUTER
+    plural: Handtücher
+    ipa: /ˈhantˌtuːx/
+    meaningsEnglish:
+      - towel
+    domainTags:
+      - Travel
+    definitionGerman: Ein Tuch zum Abtrocknen.
+    exampleGerman: Das ist das Handtuch.
+    exampleEnglish: That is the towel.
+    sectionIds: [p01, p02]
+
+  - id: w_kindergarten
+    word: Kindergarten
+    partOfSpeech: NOUN
+    level: A1
+    article: der
+    gender: MASCULINE
+    plural: Kindergärten
+    ipa: /ˈkɪndɐˌɡaːtən/
+    meaningsEnglish:
+      - kindergarten
+      - nursery school
+    domainTags:
+      - Places
+    definitionGerman: Eine Schule für kleine Kinder.
+    exampleGerman: Der Kindergarten heißt auf Englisch kindergarten.
+    exampleEnglish: In English, kindergarten is kindergarten.
+    sectionIds: [p01, p02]
+
+  - id: w_autobahn
+    word: Autobahn
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Autobahnen
+    ipa: /ˈaʊtoˌbaːn/
+    meaningsEnglish:
+      - motorway
+      - freeway
+    domainTags:
+      - Places
+    definitionGerman: Eine schnelle Straße für Autos.
+    exampleGerman: Die Autobahn heißt auf Türkisch otoban.
+    exampleEnglish: In Turkish, motorway is otoban.
+    sectionIds: [p01, p02]
+
+  - id: w_wuerstchen
+    word: Würstchen
+    partOfSpeech: NOUN
+    level: A1
+    article: das
+    gender: NEUTER
+    plural: Würstchen
+    ipa: /ˈvʏʁstçən/
+    meaningsEnglish:
+      - small sausage
+    domainTags:
+      - Food
+    definitionGerman: Eine kleine Wurst.
+    exampleGerman: Das Würstchen heißt auf Italienisch wurstel.
+    exampleEnglish: In Italian, the small sausage is wurstel.
+    sectionIds: [p01, p02]
+
+  - id: w_heissen
+    word: heißen
+    partOfSpeech: VERB
+    level: A1
+    regular: false
+    ipa: /ˈhaɪsən/
+    meaningsEnglish:
+      - to be called
+      - to be named
+    domainTags:
+      - Identity
+      - Core Verb
+    definitionGerman: Einen Namen haben.
+    exampleGerman: Ich heiße Niklas.
+    exampleEnglish: My name is Niklas.
+    sectionIds: [p03, p04]
+
+  - id: w_sein
+    word: sein
+    partOfSpeech: VERB
+    level: A1
+    regular: false
+    ipa: /zaɪn/
+    meaningsEnglish:
+      - to be
+    domainTags:
+      - Identity
+      - Core Verb
+    definitionGerman: So sein wie jemand oder etwas.
+    exampleGerman: Ich bin Julia.
+    exampleEnglish: I am Julia.
+    sectionIds: [p04]
+
+  - id: w_wie_gehts
+    word: Wie geht's?
+    partOfSpeech: PHRASE
+    level: A1
+    ipa: /ˈviː ɡeːts/
+    meaningsEnglish:
+      - how are you
+    domainTags:
+      - Greetings
+    definitionGerman: Freundliche Frage nach dem Befinden.
+    exampleGerman: Hallo Niklas! Wie geht's?
+    exampleEnglish: Hello Niklas! How are you?
+    sectionIds: [p03]
+
+  - id: w_tschuess
+    word: Tschüs
+    partOfSpeech: PHRASE
+    level: A1
+    ipa: /tʃyːs/
+    meaningsEnglish:
+      - bye
+      - goodbye
+    domainTags:
+      - Greetings
+    definitionGerman: Umgangssprachlicher Abschied.
+    exampleGerman: Tschüs Julia! Bis bald!
+    exampleEnglish: Bye Julia! See you soon!
+    sectionIds: [p03]
+
+  - id: w_gut
+    word: gut
+    partOfSpeech: ADJECTIVE
+    level: A1
+    ipa: /ɡuːt/
+    meaningsEnglish:
+      - good
+    domainTags:
+      - Core Adjective
+    definitionGerman: Alles ist in Ordnung.
+    exampleGerman: Danke, sehr gut!
+    exampleEnglish: Thanks, very good!
+    sectionIds: [p03]
+
+  - id: w_guten_tag
+    word: Guten Tag
+    partOfSpeech: PHRASE
+    level: A1
+    ipa: /ˈɡuːtn̩ taːk/
+    meaningsEnglish:
+      - good day
+      - hello
+    domainTags:
+      - Greetings
+    definitionGerman: Höfliche Begrüßung am Tag.
+    exampleGerman: Guten Tag, Frau Weber!
+    exampleEnglish: Good day, Ms Weber!
+    sectionIds: [p01, p04]
+
+  - id: w_auf_wiedersehen
+    word: Auf Wiedersehen
+    partOfSpeech: PHRASE
+    level: A1
+    ipa: /aʊ̯f ˈviːdɐˌzeːən/
+    meaningsEnglish:
+      - goodbye
+    domainTags:
+      - Greetings
+    definitionGerman: Höflicher Abschied.
+    exampleGerman: Auf Wiedersehen, Herr Hansen!
+    exampleEnglish: Goodbye, Mr Hansen!
+    sectionIds: [p04]
+
+  - id: w_name
+    word: Name
+    partOfSpeech: NOUN
+    level: A1
+    article: der
+    gender: MASCULINE
+    plural: Namen
+    ipa: /ˈnaːmə/
+    meaningsEnglish:
+      - name
+    domainTags:
+      - Identity
+    definitionGerman: Das Wort, mit dem eine Person bezeichnet wird.
+    exampleGerman: Mein Name ist Nina Weber.
+    exampleEnglish: My name is Nina Weber.
+    sectionIds: [p04]
+
+  - id: w_vorname
+    word: Vorname
+    partOfSpeech: NOUN
+    level: A1
+    article: der
+    gender: MASCULINE
+    plural: Vornamen
+    ipa: /ˈfoːʁnaːmə/
+    meaningsEnglish:
+      - first name
+    domainTags:
+      - Identity
+    definitionGerman: Der Name vor dem Nachnamen.
+    exampleGerman: Nina ist der Vorname.
+    exampleEnglish: Nina is the first name.
+    sectionIds: [p04]
+
+  - id: w_nachname
+    word: Nachname
+    partOfSpeech: NOUN
+    level: A1
+    article: der
+    gender: MASCULINE
+    plural: Nachnamen
+    ipa: /ˈnaxnaːmə/
+    meaningsEnglish:
+      - last name
+      - surname
+    domainTags:
+      - Identity
+    definitionGerman: Der Name der Familie.
+    exampleGerman: Weber ist der Nachname.
+    exampleEnglish: Weber is the last name.
+    sectionIds: [p04, p09]
+
+  - id: w_kommen
+    word: kommen
+    partOfSpeech: VERB
+    level: A1
+    regular: true
+    ipa: /ˈkɔmən/
+    meaningsEnglish:
+      - to come
+    domainTags:
+      - Movement
+      - Core Verb
+    definitionGerman: Zu einem Ort gehen.
+    exampleGerman: Ich komme aus Deutschland.
+    exampleEnglish: I come from Germany.
+    sectionIds: [p05]
+
+  - id: w_wohnen
+    word: wohnen
+    partOfSpeech: VERB
+    level: A1
+    regular: true
+    ipa: /ˈvoːnən/
+    meaningsEnglish:
+      - to live
+    domainTags:
+      - Home
+      - Core Verb
+    definitionGerman: Dauerhaft an einem Ort sein.
+    exampleGerman: Ich wohne in Zürich.
+    exampleEnglish: I live in Zurich.
+    sectionIds: [p05]
+
+  - id: w_sprechen
+    word: sprechen
+    partOfSpeech: VERB
+    level: A1
+    regular: false
+    ipa: /ˈʃpʁɛçən/
+    meaningsEnglish:
+      - to speak
+    domainTags:
+      - Languages
+      - Core Verb
+    definitionGerman: Mit Wörtern reden.
+    exampleGerman: Ich spreche Deutsch und Englisch.
+    exampleEnglish: I speak German and English.
+    sectionIds: [p05, p07]
+
+  - id: w_lernen
+    word: lernen
+    partOfSpeech: VERB
+    level: A1
+    regular: true
+    ipa: /ˈlɛʁnən/
+    meaningsEnglish:
+      - to learn
+    domainTags:
+      - Languages
+    definitionGerman: Neues Wissen bekommen.
+    exampleGerman: Ich lerne Deutsch.
+    exampleEnglish: I learn German.
+    sectionIds: [p07, p08]
+
+  - id: w_sprache
+    word: Sprache
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Sprachen
+    ipa: /ˈʃpaːxə/
+    meaningsEnglish:
+      - language
+    domainTags:
+      - Languages
+    definitionGerman: Wörter und Regeln eines Landes.
+    exampleGerman: Welche Sprachen sprichst du?
+    exampleEnglish: Which languages do you speak?
+    sectionIds: [p05, p07, p08]
+
+  - id: w_land
+    word: Land
+    partOfSpeech: NOUN
+    level: A1
+    article: das
+    gender: NEUTER
+    plural: Länder
+    ipa: /lant/
+    meaningsEnglish:
+      - country
+    domainTags:
+      - Places
+    definitionGerman: Ein Staat mit eigenen Grenzen.
+    exampleGerman: Spanien ist ein Land.
+    exampleEnglish: Spain is a country.
+    sectionIds: [p07, p08]
+
+  - id: w_stadt
+    word: Stadt
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Städte
+    ipa: /ʃtat/
+    meaningsEnglish:
+      - city
+      - town
+    domainTags:
+      - Places
+    definitionGerman: Eine große Ansiedlung mit vielen Menschen.
+    exampleGerman: Berlin ist eine Stadt.
+    exampleEnglish: Berlin is a city.
+    sectionIds: [p08]
+
+  - id: w_telefonnummer
+    word: Telefonnummer
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Telefonnummern
+    ipa: /teleˈfɔnˌnʊmɐ/
+    meaningsEnglish:
+      - telephone number
+    domainTags:
+      - Contact
+    definitionGerman: Die Zahlen für einen Anruf.
+    exampleGerman: Wie ist Ihre Telefonnummer?
+    exampleEnglish: What is your telephone number?
+    sectionIds: [p06]
+
+  - id: w_email
+    word: E-Mail-Adresse
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: E-Mail-Adressen
+    ipa: /ˈiːmeɪ̯l ʔadʁɛsə/
+    meaningsEnglish:
+      - e-mail address
+    domainTags:
+      - Contact
+    definitionGerman: Die Adresse für E-Mails.
+    exampleGerman: Wie ist deine E-Mail-Adresse?
+    exampleEnglish: What is your e-mail address?
+    sectionIds: [p06]
+
+  - id: w_nummer
+    word: Nummer
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Nummern
+    ipa: /ˈnʊmɐ/
+    meaningsEnglish:
+      - number
+    domainTags:
+      - Contact
+      - Numbers
+    definitionGerman: Eine Zahl für eine Person oder Sache.
+    exampleGerman: Und wie ist deine Nummer?
+    exampleEnglish: And what is your number?
+    sectionIds: [p06, p09]
+
+  - id: w_buchstabieren
+    word: buchstabieren
+    partOfSpeech: VERB
+    level: A1
+    regular: true
+    ipa: /bʊʃtaˈbiːʁən/
+    meaningsEnglish:
+      - to spell
+    domainTags:
+      - Contact
+    definitionGerman: Ein Wort Buchstabe für Buchstabe sagen.
+    exampleGerman: Kannst du das buchstabieren?
+    exampleEnglish: Can you spell that?
+    sectionIds: [p06]
+
+  - id: w_reisefuehrerin
+    word: Reiseführerin
+    partOfSpeech: NOUN
+    level: A1
+    article: die
+    gender: FEMININE
+    plural: Reiseführerinnen
+    ipa: /ˈʁaɪ̯zəˌfyːʁəʁɪn/
+    meaningsEnglish:
+      - tour guide (female)
+    domainTags:
+      - Travel
+    definitionGerman: Eine Frau, die Reisende durch eine Stadt führt und erklärt.
+    exampleGerman: Die Reiseführerin zeigt uns die Kirche.
+    exampleEnglish: The tour guide shows us the church.
+    sectionIds: [p05]
