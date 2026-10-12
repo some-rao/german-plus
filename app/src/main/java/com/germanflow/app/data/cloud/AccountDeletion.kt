@@ -1,16 +1,13 @@
 package com.germanflow.app.data.cloud
 
-import androidx.room.withTransaction
 import com.germanflow.app.core.AppError
 import com.germanflow.app.core.AppResult
 import com.germanflow.app.core.FirebaseGate
 import com.germanflow.app.core.Logger
 import com.germanflow.app.core.await
 import com.germanflow.app.data.auth.AuthRepository
-import com.germanflow.app.data.db.AppDatabase
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,31 +27,58 @@ import kotlinx.coroutines.withContext
  */
 sealed interface AccountDeletionResult {
 
-    /** Cloud document, Firebase Auth user and every local row are gone. */
+    /**
+     * The cloud document and the Firebase Auth user are gone and the
+     * session is signed out locally.
+     *
+     * Local progress is deliberately NOT part of this: it survives, and
+     * the learner simply becomes a guest again on this device (see the
+     * class KDoc for why the wipe was removed).
+     */
     data object Success : AccountDeletionResult
+
+    /**
+     * The current session is not Google-linked — anonymous, signed out, or
+     * a link that was removed. NOTHING was deleted and nothing will be.
+     *
+     * A refusal, not a failure: there is no account here to delete, and
+     * the old behaviour this replaced ("no account? then wipe this
+     * device") destroyed a guest's local progress under a control that
+     * promised to delete an ACCOUNT. The UI hides the whole affordance
+     * from guests, so reaching this state means a stale screen — see
+     * [AccountDeletion.delete]'s guard note.
+     */
+    data object NotGoogleLinked : AccountDeletionResult
 
     /**
      * Firebase refused with `ERROR_REQUIRES_RECENT_LOGIN`: the session was
      * signed in too long ago for a destructive operation.
      *
      * Deliberately its own state instead of `Failed` — NOTHING was deleted
-     * (the local wipe never ran, so the account is intact and retryable),
-     * and the fix is a fresh Google credential, not the same tap again.
+     * (the account is intact and retryable), and the fix is a fresh Google
+     * credential, not the same tap again.
      */
     data object RequiresRecentLogin : AccountDeletionResult
 
     /**
-     * The run stopped early and [error] says where, typed. Never render
-     * [AppError.message] — it is developer text and may be a raw Firebase
-     * message. If the failure came from step 3 the account is already gone
-     * and only the local rows are left, so "try again" stays a valid offer.
+     * The Auth step stopped early and [error] says where, typed. Never
+     * render [AppError.message] — it is developer text and may be a raw
+     * Firebase message. The cloud document is best-effort and may already
+     * be gone at this point (it runs first), which is the safe direction:
+     * a request to be erased that leaves LESS data behind cannot betray
+     * the intent.
      */
     data class Failed(val error: AppError) : AccountDeletionResult
 }
 
 /**
  * In-app account deletion — Google Play has required a working deletion
- * path *inside the app* since May 2024, and this is it.
+ * path *inside the app* since May 2024, and this is it. Play's policy asks
+ * for the path for users who HAVE an account, which is exactly the set of
+ * users this screen now serves: a Google-linked learner can delete their
+ * account from inside the app, and a guest — who has no account to delete
+ * — is not even offered the control, because offering it would be a lie
+ * the old code used to tell (it "deleted" by wiping the device).
  *
  * The order is the interesting part:
  *
@@ -62,32 +86,41 @@ sealed interface AccountDeletionResult {
  *     delete with THIS session's uid, so it has to happen while the user
  *     still exists — after step 2 nobody can prove ownership of the
  *     document any more. It is allowed to fail: someone asking to be
- *     erased must still be able to clear this device when the network is
- *     down or Firebase is not configured, so a failed cloud delete is
- *     logged and the run CONTINUES rather than aborting. The visible
- *     consequence (a cloud failure followed by a step-2 success leaves an
- *     orphaned account) fails towards "less data exists", which is the
- *     safe direction for a deletion request.
+ *     erased must not be blocked from it by a flaky connection, so a
+ *     failed cloud delete is logged and the run CONTINUES rather than
+ *     aborting. Only `users/{uid}` for the CURRENT uid is ever touched —
+ *     never iterated, never another document: this is that user's request
+ *     and nobody else's.
  *
  *  2. **Firebase Auth user**, via [AuthRepository.deleteAccount] — the only
  *     step that can answer [AccountDeletionResult.RequiresRecentLogin]. On
- *     that answer we STOP: local rows are untouched, so the retry that
+ *     that answer we STOP: the account is untouched, so the retry that
  *     re-authenticates has an intact account to delete instead of a
  *     half-deleted one the user cannot finish removing.
  *
- *  3. **Local Room rows in ONE transaction.** A partial wipe would leave
- *     the app in a state the user never agreed to and cannot repair from
- *     the UI, so it is all-or-nothing.
+ *  3. **Sign out locally** so every screen returns to the guest state
+ *     instead of holding a session that no longer exists.
+ *
+ * THE LOCAL ROOM WIPE THAT USED TO BE STEP 4 IS GONE, DELIBERATELY. It
+ * used to clear chapters, sections, SRS cards, study days, concepts, exam
+ * attempts and user state in one transaction. Product decision: deleting
+ * an ACCOUNT is not the same intention as erasing what you learned, and
+ * destroying a streak the learner built on this device as a side effect of
+ * removing a cloud identity was the destructive surprise of the old flow.
+ * Local progress now survives; the learner becomes a guest again and can
+ * sign back in with the same Google account whenever they like.
+ *
+ * Analytics is likewise NOT touched — no [com.germanflow.app.core.Analytics]
+ * call, no consent change, nothing disabled. Account deletion is an account
+ * operation; folding a privacy-settings change into it would take away a
+ * choice the user never made here.
  *
  * Everything degrades through [FirebaseGate]: a build with no
- * google-services.json has no auth user and no cloud document, so deletion
- * reduces to "wipe this device" — guest mode, the actual product, still
+ * google-services.json has no Google-linked session, so the guard below
+ * refuses before anything can throw — guest mode, the actual product, still
  * works with no network and no Firebase config.
  */
-class AccountDeletion(
-    private val db: AppDatabase,
-    private val auth: AuthRepository
-) {
+class AccountDeletion(private val auth: AuthRepository) {
 
     private companion object {
         const val TAG = "AccountDeletion"
@@ -99,10 +132,28 @@ class AccountDeletion(
      * outcome is an [AccountDeletionResult], so the ViewModel can map it
      * to a typed UI state without a crash path. Cancellation still
      * propagates — that is structured concurrency, not a failure.
+     *
+     * GOOGLE-ONLY GUARD, FIRST AND ABSOLUTE. The screen hides the delete
+     * affordance from anyone without a Google link, so this is a BACKSTOP
+     * for a stale UI (a screen composed before a sign-out, a state racing
+     * the auth listener) rather than the primary defence — but a backstop
+     * that returns [AccountDeletionResult.NotGoogleLinked] is still worth
+     * more than the silent success it replaces. Two old behaviours died
+     * here: a guest used to "delete their account" by having this class
+     * wipe every local row, and an anonymous session used to get the same
+     * treatment under a button that promised to remove a cloud account it
+     * never had. Refusing instead means the only thing this method will
+     * ever delete is the CURRENT Google-linked user's account and backup.
      */
     suspend fun delete(): AccountDeletionResult = withContext(Dispatchers.IO) {
-        // 1 — best effort, never aborts (see class KDoc).
-        auth.currentUser()?.uid?.let { deleteCloudDocument(it) }
+        val user = auth.currentUser()
+        if (user == null || !user.isGoogleLinked) {
+            Logger.w(TAG, "delete refused: current session is not Google-linked")
+            return@withContext AccountDeletionResult.NotGoogleLinked
+        }
+
+        // 1 — best effort, never aborts (see class KDoc). Current uid only.
+        deleteCloudDocument(user.uid)
 
         // 2 — stop the whole run if the account itself could not go.
         when (val account = auth.deleteAccount()) {
@@ -110,11 +161,11 @@ class AccountDeletion(
             else -> return@withContext account
         }
 
-        // 3 — everything local, atomically.
-        when (val local = clearLocal()) {
-            is AppResult.Success -> AccountDeletionResult.Success
-            is AppResult.Failure -> AccountDeletionResult.Failed(local.error)
-        }
+        // 3 — the session dies with the account; make every screen say so
+        // immediately rather than waiting for the auth listener round-trip.
+        auth.signOut()
+        Logger.i(TAG, "account deleted — local progress left untouched")
+        AccountDeletionResult.Success
     }
 
     /**
@@ -130,45 +181,10 @@ class AccountDeletion(
             Firebase.firestore.collection(USERS).document(uid).delete().await()
         }) {
             is AppResult.Success -> Logger.i(TAG, "cloud document deleted for $uid")
-            // Continuing is the point — a user must still be able to get
-            // rid of local data when the network (or Firebase) is absent.
+            // Continuing is the point — the account must still be deletable
+            // when the network (or Firebase) is absent.
             is AppResult.Failure ->
                 Logger.w(TAG, "cloud document NOT deleted — continuing: ${r.error.message}")
         }
-    }
-
-    /**
-     * Every table, in one transaction — a half-wiped device is a state the
-     * user never agreed to and has no way back from.
-     *
-     * [com.germanflow.app.data.db.ReviewLogDao] is the one DAO without a
-     * `deleteAll()` (it only ever inserts), so `review_log` is cleared with
-     * a raw statement issued on `openHelper` — the SAME connection the
-     * transaction was begun on, so it commits and rolls back with the rest
-     * instead of escaping the atomic block. Room's invalidation tracker
-     * still sees it (the DELETE fires the table triggers), so the observing
-     * Flows on the Profile screen empty out as if the DAOs had done it.
-     */
-    private suspend fun clearLocal(): AppResult<Unit> = try {
-        db.withTransaction {
-            db.chapterDao().deleteAll()
-            db.sectionDao().deleteAll()
-            db.srsDao().deleteAll()
-            db.studyDayDao().deleteAll()
-            db.conceptDao().deleteAll()
-            db.examAttemptDao().deleteAll()
-            db.userStateDao().deleteAll()
-            db.openHelper.writableDatabase.execSQL("DELETE FROM `review_log`")
-        }
-        Logger.i(TAG, "local progress wiped")
-        AppResult.Success(Unit)
-    } catch (e: CancellationException) {
-        // Not a failure — the caller went away; rethrow so structured
-        // concurrency keeps working (a swallowed cancel would report a
-        // half-finished deletion as an error).
-        throw e
-    } catch (e: Exception) {
-        Logger.e(TAG, "local wipe failed", e)
-        AppResult.Failure(AppError.Storage("Local wipe failed: ${e.message}", e))
     }
 }

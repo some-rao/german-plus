@@ -114,6 +114,33 @@ class ProgressSyncRepository(private val db: AppDatabase) {
     }
 
     /**
+     * Remove the stored backup and NOTHING else.
+     *
+     * Deliberately not part of account deletion: "delete my data from the
+     * cloud" and "delete my account" are different intentions, and a user
+     * who only wanted the first should not have to lose the second to get
+     * it. The Auth user, the Google link and every local row are left
+     * exactly as they were — the learner stays signed in and can back up
+     * again whenever they choose.
+     *
+     * Best-effort on the same reasoning as deletion's cloud step: a user
+     * asking to remove their data must not be blocked from doing so by a
+     * flaky connection, and there is no partial state to corrupt — the
+     * document is either gone or it is not.
+     */
+    suspend fun deleteBackup(): AppResult<Unit> = withContext(Dispatchers.IO) {
+        val uid = uid().getOrNull()
+            ?: return@withContext AppResult.Failure(AppError.Unavailable("Not signed in — no backup to delete"))
+        FirebaseGate.guard("deleteBackup") {
+            // `delete()` returns Task<Void>, so `.await()` is `Void?` and
+            // guard would infer AppResult<Void?> — which does not match this
+            // function's AppResult<Unit>. Return Unit explicitly.
+            Firebase.firestore.collection(USERS).document(uid).delete().await()
+            Unit
+        }
+    }
+
+    /**
      * GDPR right to portability: the exact snapshot [upload] would push,
      * as a pretty-printed JSON string for the caller to hand to a file
      * destination picker.

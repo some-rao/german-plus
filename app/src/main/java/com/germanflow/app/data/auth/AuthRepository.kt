@@ -130,9 +130,14 @@ class AuthRepository {
      * sees the sealed type above.
      *
      * "Success" means *no Firebase Auth user remains under this session*.
-     * On a build with no google-services.json, or before first sign-in,
-     * there is nothing to delete — the same end state — so the caller still
-     * wipes local rows. That is what keeps deletion working in guest mode.
+     * On a build with no google-services.json there is nothing to delete,
+     * so the same end state is reported as a success rather than a crash.
+     *
+     * Local Room is deliberately NOT wiped here. Clearing the device was
+     * never what "delete my account" meant, and it destroyed progress the
+     * learner had not asked to lose — the account is gone, the progress on
+     * the phone is not. Guests are refused upstream in AccountDeletion, so
+     * this path only ever runs for a Google-linked session.
      */
     suspend fun deleteAccount(): AccountDeletionResult = withContext(Dispatchers.IO) {
         val user = runCatching { auth().currentUser }.getOrElse {

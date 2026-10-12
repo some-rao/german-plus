@@ -43,7 +43,27 @@ data class AppSettings(
      * only ever enabled when this is exactly `true`
      * (see [com.germanflow.app.core.Analytics.setEnabled]).
      */
-    val analyticsConsent: Boolean? = null
+    val analyticsConsent: Boolean? = null,
+    /**
+     * The uid whose automatic restore question has ALREADY been settled,
+     * "" = nobody yet.
+     *
+     * A Google link that turns up an existing cloud backup is asked about
+     * exactly once per uid ([com.germanflow.app.ui.screens.ProfileViewModel]).
+     * Without this latch the learner is re-offered the same restore on
+     * every app open for as long as they keep their local copy — a prompt
+     * that keeps coming back after they answered it once is worse than one
+     * they can only trigger by hand.
+     *
+     * Written whatever the user chose (restore, keep-local, or walking
+     * away and signing out), because "asked and not answered" still counts
+     * as asked: re-asking someone who dismissed by leaving is the nagging
+     * this key exists to prevent. Never written for guests — an anonymous
+     * uid is device-local and can never own a cloud backup, so a latch
+     * keyed to one could only ever suppress a prompt that was never
+     * coming, while putting a meaningless device-local id in settings.
+     */
+    val restoreOfferedUid: String = ""
 )
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
@@ -68,6 +88,8 @@ class SettingsRepository(private val context: Context) {
         // Absent key = NOT asked yet, read back as null rather than false —
         // `false` is reserved for "asked and declined".
         val ANALYTICS_CONSENT = booleanPreferencesKey("analytics_consent")
+        // Absent key = no restore question has been settled for anyone yet.
+        val RESTORE_OFFERED_UID = stringPreferencesKey("restore_offered_uid")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { prefs ->
@@ -84,7 +106,8 @@ class SettingsRepository(private val context: Context) {
             lastBackupAt = prefs[Keys.LAST_BACKUP] ?: 0L,
             // Deliberately no `?: false`: an absent key is "not asked yet"
             // and has to survive the mapping as null (see the field's KDoc).
-            analyticsConsent = prefs[Keys.ANALYTICS_CONSENT]
+            analyticsConsent = prefs[Keys.ANALYTICS_CONSENT],
+            restoreOfferedUid = prefs[Keys.RESTORE_OFFERED_UID] ?: ""
         )
     }
 
@@ -129,4 +152,18 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.ANALYTICS_CONSENT] = granted
             }
         }
+
+    /**
+     * Settle the automatic restore question for [uid] — see
+     * [AppSettings.restoreOfferedUid] for why it is a one-way latch.
+     *
+     * A blank uid is REFUSED rather than written: "" is the "nobody has
+     * been asked yet" sentinel, and writing one for a guest would both
+     * lose that sentinel and persist a device-local id for an identity
+     * that can never own a cloud backup.
+     */
+    suspend fun setRestoreOfferedUid(uid: String) {
+        if (uid.isBlank()) return
+        context.settingsStore.edit { it[Keys.RESTORE_OFFERED_UID] = uid }
+    }
 }

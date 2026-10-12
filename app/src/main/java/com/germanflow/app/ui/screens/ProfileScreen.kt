@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BlurOn
@@ -342,11 +341,13 @@ fun ProfileScreen(
         }
 
         // ── My Account ──
-        // ONE row, not a section's worth of controls: identity, data export
-        // and account deletion moved to the dedicated My Account page
-        // (Routes.ACCOUNT), because keeping them inline put a permanently
-        // visible filled-red Delete block on a settings screen and made the
-        // whole screen read like a warning.
+        // ONE row, and ONE row only, for everything account-shaped: the
+        // account screen itself, data export, account deletion, backup
+        // deletion, and the guest "Sign in with Google to save your
+        // progress" prompt that used to render below on this tab. Keeping
+        // any of them inline either put a permanently visible filled-red
+        // Delete block on a settings screen or gave this tab a second
+        // sign-in nag — both are why this row is the whole section.
         //
         // WHY it still leads this tab: an anonymous uid is device-local and
         // unrecoverable, so until the learner can see which identity a
@@ -381,11 +382,13 @@ fun ProfileScreen(
         // anonymous uid is device-local and unrecoverable, so a "backup"
         // written under one could never be restored on another phone —
         // presenting that as cloud backup was exactly the trap the old
-        // "Sign in for backup" row fell into. Guests get a sign-in prompt
-        // INSTEAD, which also removes their restore entry point: the
-        // restore confirmation dialog is only ever opened by
-        // [ProfileViewModel.prepareRestore], whose row lives in the gated
-        // group below, so a guest has no path to it.
+        // "Sign in for backup" row fell into. The sign-in prompt that used
+        // to render here for guests now lives on My Account (Routes.ACCOUNT)
+        // — ONE entry point into everything account-shaped — which also
+        // keeps a guest away from the restore dialog entirely: that dialog
+        // is only opened by [ProfileViewModel.prepareRestore], whose row
+        // lives in the gated group below, and by the automatic offer, which
+        // only ever fires for a Google-linked uid.
         if (vm.authUser?.isGoogleLinked == true) {
             item { IOSSectionHeader(text = s.profile.cloudBackup, icon = Icons.Rounded.Cloud) }
             item {
@@ -418,7 +421,7 @@ fun ProfileScreen(
                         // front of this group is new. The anonymous
                         // "keep it safe" placeholder is gone with it: a
                         // guest never reaches this branch, and the sign-in
-                        // prompt below says more than it did.
+                        // prompt on My Account says more than it did.
                         IOSRow(
                             label = s.profile.backupNow,
                             icon = Icons.Rounded.Cloud,
@@ -431,29 +434,6 @@ fun ProfileScreen(
                             icon = Icons.Rounded.CloudDownload,
                             iconTint = colors.accentIndigo,
                             onClick = vm::prepareRestore
-                        )
-                    }
-                }
-            }
-        } else if (vm.googleAvailable) {
-            // Guests: the promise of backup, not the control. Same tap as
-            // My Account's "Continue with Google" — signInWithGoogle LINKS
-            // rather than replaces, so progress tied to the anonymous uid
-            // survives the upgrade.
-            //
-            // Gated on googleAvailable for the same reason My Account's
-            // identity block is: on a build with no generated web client id
-            // the chooser cannot mint a token, so the row would be a promise
-            // the app cannot keep and its tap would fail silently. Nothing
-            // is the honest rendering, not a dead button.
-            item {
-                IOSGroupedList(footer = s.profile.signInToSaveBody) {
-                    IOSGroupedSurface {
-                        IOSRow(
-                            label = s.profile.signInToSave,
-                            icon = Icons.Rounded.AccountCircle,
-                            iconTint = colors.accentBlue,
-                            onClick = { vm.signInWithGoogle(appContext) }
                         )
                     }
                 }
@@ -665,6 +645,104 @@ fun ProfileScreen(
     LaunchedEffect(vm.restorePreview != null) {
         if (vm.restorePreview != null) dialog = ProfileDialog.RESTORE_CONFIRM
     }
+
+    // The AUTOMATIC restore offer, which the ViewModel raises when this tab
+    // opens already signed in and a backup exists for the uid. Profile is
+    // the "app start" surface for it; My Account renders the same dialog
+    // for the moment a Google link lands.
+    RestoreOfferDialog(vm)
+}
+
+/**
+ * The automatic restore offer (see [ProfileViewModel] / [RestoreOffer]) —
+ * rendered by whichever screen is on top when the offer fires.
+ *
+ * WHY a dialog at all: this restore was never asked for, so a status line
+ * in a footer the learner is not looking at would either be missed (and the
+ * backup silently overwrote their work) or noticed too late. In the
+ * "local progress is non-empty" case this dialog is also the ONLY place the
+ * choice between the cloud copy and this device can exist — hence
+ * [com.germanflow.app.ui.i18n.ProfileStrings.restore] alongside
+ * [com.germanflow.app.ui.i18n.ProfileStrings.restoreKeepLocal] instead of
+ * the manual restore's Restore/Cancel pair.
+ *
+ * Every phase picks its own copy, and none of it is free text except the
+ * FAILED message: there is no i18n key for "the restore did not finish"
+ * (reported; i18n files are out of scope for this change), and reusing
+ * "Couldn't delete the backup" for a restore would be a straight lie.
+ */
+@Composable
+fun RestoreOfferDialog(vm: ProfileViewModel) {
+    val offer = vm.restoreOffer ?: return
+    val s = LocalStrings.current
+    val running = offer.phase == RestoreOffer.Phase.WORKING
+    val restored = offer.phase == RestoreOffer.Phase.DONE
+
+    // Success is a beat, not a destination — the same rhythm as account
+    // deletion: "Backup restored", then the page that already has it.
+    LaunchedEffect(restored) {
+        if (restored) {
+            delay(1600)
+            vm.dismissRestoreOffer()
+        }
+    }
+
+    IOSAlertDialog(
+        // Never dismiss mid-run: the restore is one transaction that either
+        // lands or does not, and a half-abandoned dialog would show a state
+        // the run has not reached.
+        onDismiss = { if (!running) vm.dismissRestoreOffer() },
+        title = if (restored) s.profile.backupRestored else s.profile.restoreTitle,
+        message = when {
+            restored -> null
+            running -> s.profile.backupRestoring
+            offer.phase == RestoreOffer.Phase.FAILED ->
+                s.profile.restoreFailed
+            else -> s.profile.restoreMessage.format(
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                    .format(Date(offer.snapshot.savedAt))
+            )
+        },
+        actions = {
+            when (offer.phase) {
+                // Inert Cancel: it cannot be interrupted, and saying so with
+                // a disabled action beats a dialog that looks hung.
+                RestoreOffer.Phase.WORKING ->
+                    AlertAction(label = s.common.cancel, onClick = {}, enabled = false)
+
+                RestoreOffer.Phase.DONE ->
+                    AlertAction(
+                        label = s.common.done,
+                        emphasised = true,
+                        onClick = vm::dismissRestoreOffer
+                    )
+
+                RestoreOffer.Phase.FAILED -> {
+                    AlertAction(
+                        label = s.common.tryAgain,
+                        destructive = true,
+                        onClick = vm::confirmRestoreOffer
+                    )
+                    AlertAction(label = s.common.cancel, onClick = vm::dismissRestoreOffer)
+                }
+
+                // The dangerous case: restoring replaces work done on THIS
+                // device, so keeping it is the bold (default) action — an
+                // accidental tap lands on the safe one.
+                RestoreOffer.Phase.ASK -> {
+                    AlertAction(
+                        label = s.profile.restore,
+                        onClick = vm::confirmRestoreOffer
+                    )
+                    AlertAction(
+                        label = s.profile.restoreKeepLocal,
+                        emphasised = true,
+                        onClick = vm::dismissRestoreOffer
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Composable

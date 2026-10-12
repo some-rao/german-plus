@@ -247,34 +247,74 @@ data class ProfileStrings(
     val signInToSave: String = "Sign in with Google to save your progress",
     val signInToSaveBody: String = "Your streak, exam scores and saved concepts are stored on this phone only until you link a Google account. Link one and they follow you to any device.",
     val signedInAs: String = "Signed in as %s",
+
+    /**
+     * "Delete my backup" — distinct from deleting the ACCOUNT.
+     *
+     * Deliberately separate because they answer different questions. Some
+     *one who wants their data out of the cloud does not want to lose the
+     * account they sign in with, and someone who wants the account gone
+     * should not have to hunt for where their data actually lives.
+     *
+     * The footer must say a new backup is made on the next lesson,
+     * because that is the honest truth of this build: auto-backup will
+     * recreate the document. Saying nothing would make the button read as
+     * broken when the backup reappears.
+     */
+    val deleteBackup: String = "Delete my backup",
+    val deleteBackupFooter: String = "Removes the backup stored for your Google account. Your progress on this device stays — a new backup is made the next time you finish a lesson.",
+    val deleteBackupTitle: String = "Delete your backup?",
+    val deleteBackupBody: String = "Your Google account and your progress on this device are untouched. Only the copy in the cloud is removed.",
+    val deleteBackupConfirm: String = "Delete backup",
+    val deletingBackup: String = "Deleting…",
+    val backupDeleted: String = "Backup deleted",
+    val backupFailed: String = "Couldn’t delete the backup. Please try again.",
+
+    /**
+     * Offered when a Google link turns up a cloud backup AND this device
+     * already has progress of its own — the one case where restoring
+     * silently would destroy something the learner did on purpose.
+     */
+    val restoreKeepLocal: String = "Keep what’s on this device",
+    val restoreSignOutOption: String = "Sign out instead",
     val connectingGoogle: String = "Connecting to Google…",
 
     /**
      * Account deletion — a Play Store policy requirement, not a nice-to-have.
      * The copy is blunt on purpose: "delete" alone is read as "sign out" by
      * most people, and this destroys a cloud backup permanently.
+     *
+     * [deleteBody] and the old device-only guest pair were REMOVED when
+     * deletion stopped wiping local Room. [deleteAccountFooter] is now the
+     * dialog's body, and it is accurate on its own: the account and the
+     * backup go, and nothing on the device does. A string claiming
+     * "progress on this device is cleared too" would be a lie in the build
+     * that actually ships, and the next person to wire it up would not
+     * notice.
      */
     val deleteAccount: String = "Delete account",
-    val deleteAccountFooter: String = "Permanently removes your backup and your account. This cannot be undone.",
+    val deleteAccountFooter: String = "Permanently removes your backup and your account. Your progress on this device is not affected. This cannot be undone.",
     val deleteTitle: String = "Delete your account?",
-    val deleteBody: String = "This permanently deletes your cloud backup and your German+ account. Progress on this device is cleared too. This cannot be undone.",
-    val deleteConfirm: String = "Delete everything",
+    val deleteConfirm: String = "Delete account",
     val deleting: String = "Deleting…",
     val deleted: String = "Account deleted",
+    /**
+     * Backstop copy: the row is hidden from guests, so this is only
+     * reachable through a stale screen. It must not invite a retry that
+     * would refuse again for the same reason.
+     */
+    val deleteNotLinked: String = "You’re not signed in with Google, so there is no account to delete.",
 
     /**
      * Deletion copy for states the generic string cannot honestly cover.
-     *
-     * A guest has no cloud backup, so claiming "your backup will be
-     * deleted" would be false for them; an offline or refused delete must
-     * say that NOTHING was removed, because the opposite reading is that
-     * their progress is gone when it is not.
+     * An offline or refused delete must say that NOTHING was removed,
+     * because the opposite reading is that their progress is gone when it
+     * is not.
      */
-    val deleteGuestBody: String = "This permanently clears your progress on this device. This cannot be undone.",
-    val deleteGuestFooter: String = "Clears your progress on this device. This cannot be undone.",
     val deleteRecentLoginBody: String = "For your security, Google needs you to confirm it’s you before this account can be deleted. Nothing has been removed yet.",
     val deleteOfflineBody: String = "You’re offline, so nothing was deleted. Your progress is still here — try again when you’re connected.",
     val deleteFailedBody: String = "That didn’t finish — your account may not be fully deleted. Please try again.",
+    val restoreFailed: String = "Couldn’t restore your backup. Please try again.",
     val exportFailed: String = "Couldn’t save the file. Please try again.",
 
     /** GDPR portability — the snapshot JSON is already a complete export. */

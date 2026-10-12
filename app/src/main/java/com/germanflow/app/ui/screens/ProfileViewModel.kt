@@ -24,6 +24,7 @@ import com.germanflow.app.data.db.UserStateEntity
 import com.germanflow.app.data.settings.AppSettings
 import com.germanflow.app.data.settings.ThemeMode
 import com.germanflow.app.di.AppContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -82,15 +83,15 @@ sealed interface DeleteState {
     /** Nothing in flight — the confirmation dialog has not been acted on. */
     data object Idle : DeleteState
 
-    /** Cloud → auth → local wipe running. Not cancellable. */
+    /** Cloud document → Auth user → local sign-out running. Not cancellable. */
     data object Working : DeleteState
 
-    /** Everything is gone; the UI resets to the signed-out guest state. */
+    /** The account is gone; the UI resets to the signed-out guest state. */
     data object Success : DeleteState
 
     /**
      * Firebase wants a fresh credential before it will delete the user.
-     * The account and its local data are INTACT — this state exists so the
+     * The account and its cloud backup are INTACT — this state exists so the
      * screen can offer the Google re-authentication retry instead of a
      * generic error the user can only fail at.
      */
@@ -107,7 +108,16 @@ sealed interface DeleteState {
         /** Optional backend absent — deletion reduced to "no account here". */
         UNAVAILABLE,
 
-        /** Anything else, including the local wipe failing after the rest went. */
+        /**
+         * The session is not Google-linked, so [AccountDeletion] refused
+         * before deleting anything. A backstop for a stale screen, not an
+         * error the user caused: the delete affordance is hidden from
+         * guests, so reaching this means the page was composed before a
+         * sign-out (or the Google link vanished underneath it).
+         */
+        NOT_LINKED,
+
+        /** Anything else. */
         UNKNOWN
     }
 }
@@ -141,6 +151,62 @@ sealed interface ExportState {
     }
 }
 
+/**
+ * "Delete my backup" status — the same typed-state discipline as
+ * [ExportState], and deliberately its own type again: this action has a
+ * "the cloud copy is gone" beat ([Done]) that nothing else produces, and
+ * its failure must never be free text either, because the screen renders
+ * it as one sentence chosen from the state.
+ */
+sealed interface DeleteBackupState {
+    /** Nothing in flight; the footer promises what a new backup will do. */
+    data object Idle : DeleteBackupState
+
+    /** The Firestore document is being removed. Auth and local rows stay. */
+    data object Working : DeleteBackupState
+
+    /** The document is gone. Auto-clears like the export status line. */
+    data object Done : DeleteBackupState
+
+    /** Could not remove it (offline, Firebase absent, refused). */
+    data object Failed : DeleteBackupState
+}
+
+/**
+ * The AUTOMATIC restore offer: a Google link landed, a backup already
+ * exists for that uid, and now the learner has to be — or must NOT be —
+ * asked about it.
+ *
+ * A separate type from [BackupState] on purpose: [BackupState] drives the
+ * status line of controls the learner pressed ("Back up now", "Restore
+ * from cloud"), while this one appears UNPROMPTED, carries its own
+ * "keep what's on this device" escape hatch, and must be able to show
+ * "Restoring… / Backup restored" on a screen (My Account) that has no
+ * backup status line at all. Reusing [BackupState] would drag the manual
+ * restore's dialog open behind it and leave this surface without a voice.
+ *
+ * No phase carries a sentence. [Phase.FAILED] carries nothing at all: the
+ * screen owns the words, exactly as everywhere else in this file.
+ */
+data class RestoreOffer(
+    val snapshot: ProgressSnapshot,
+    val phase: Phase = Phase.ASK
+) {
+    enum class Phase {
+        /** A backup exists and this device has work in it: the user chooses. */
+        ASK,
+
+        /** The chosen (or automatic) restore is running. Not cancellable. */
+        WORKING,
+
+        /** Restored — a beat of confirmation, then the dialog closes itself. */
+        DONE,
+
+        /** Refused locally; the snapshot is kept so "Try again" can work. */
+        FAILED
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
@@ -167,12 +233,37 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
     var exportState by mutableStateOf<ExportState>(ExportState.Idle)
         private set
 
+    /** See [DeleteBackupState]. */
+    var deleteBackupState by mutableStateOf<DeleteBackupState>(DeleteBackupState.Idle)
+        private set
+
     /**
-     * Deletion is one ordered operation (cloud → auth → local) that must
+     * See [RestoreOffer] — non-null only while an automatic restore is
+     * being offered or carried out, so exactly one screen can render it
+     * (whichever one the check ran on) and it never lingers across a
+     * sign-out.
+     */
+    var restoreOffer by mutableStateOf<RestoreOffer?>(null)
+        private set
+
+    /**
+     * Deletion is one ordered operation (cloud document → Auth user →
+     * local sign-out — NO local wipe, see [AccountDeletion]) that must
      * exist exactly once, so it lives behind its own object rather than in
      * this ViewModel; only the UI outcome belongs here.
      */
-    private val accountDeletion = AccountDeletion(c.database, c.auth)
+    private val accountDeletion = AccountDeletion(c.auth)
+
+    /**
+     * Memo: which uid this ViewModel has already run the restore check
+     * for. Auth state re-emits on token refreshes, and a check that
+     * concluded "nothing to offer" must not turn into a Firestore read on
+     * every emission for the rest of the session.
+     */
+    private var restoreCheckedUid: String = ""
+
+    /** See [restoreCheckedUid]; also serialises the two trigger points. */
+    private var restoreCheckBusy: Boolean = false
 
     /**
      * Whether Google sign-in is even possible on this build.
@@ -221,7 +312,21 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         // never notice the Google link landing — the Account section would
         // keep offering "Continue with Google" after a successful sign-in.
         viewModelScope.launch {
-            c.auth.observeAuthState().collect { authUser = it }
+            var firstEmission = true
+            c.auth.observeAuthState().collect {
+                authUser = it
+                // One restore check per uid, and only on the FIRST emission
+                // if it is already Google-linked — the "opening the app
+                // signed in" case. The "link just landed" case is triggered
+                // by [signInWithGoogle] instead, on the screen where the
+                // learner actually did it: a tab's ViewModel following the
+                // link across screens would raise a dialog behind whatever
+                // is on top and then swallow it when the tab is left.
+                if (firstEmission) {
+                    firstEmission = false
+                    if (it?.isGoogleLinked == true) maybeOfferRestore()
+                }
+            }
         }
         // Re-arm the daily reminder on every app start (alarms die on reboot),
         // and seed the "Last backup" line from the persisted timestamp so it
@@ -289,8 +394,13 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
                 when (val result = GoogleAuth.signInAndLink(context, c.auth)) {
                     GoogleSignInResult.Cancelled ->
                         Logger.i(TAG, "Google sign-in dismissed")
-                    is GoogleSignInResult.Success ->
+                    is GoogleSignInResult.Success -> {
                         Analytics.log(Analytics.SIGN_IN, "method" to "google")
+                        // The link just landed on THIS uid: if a backup
+                        // already exists for it, this is the moment a
+                        // restore is worth offering (see maybeOfferRestore).
+                        maybeOfferRestore()
+                    }
                     is GoogleSignInResult.Failed -> {
                         Logger.w(TAG, "Google link failed: ${result.error.message}")
                         backupState = BackupState.Failed(result.error.message)
@@ -302,8 +412,18 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Cloud backup only — never deletes local progress. */
+    /**
+     * Cloud backup only — never deletes local progress.
+     *
+     * A pending restore offer dies with the session that raised it: it
+     * was addressed to an account that is no longer signed in, and showing
+     * it to whoever signs in next would be both confusing and wrong. The
+     * uid it was offered for is ALREADY recorded in settings (that is the
+     * whole point of the once-per-uid latch), so walking away by signing
+     * out counts as "not answered" and the prompt will not come back.
+     */
     fun signOut() {
+        restoreOffer = null
         c.auth.signOut()
         authUser = null
     }
@@ -312,7 +432,16 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     /**
      * Run the one-shot deletion (cloud document → Firebase Auth user →
-     * local Room wipe) and translate the typed result into [DeleteState].
+     * local sign-out) and translate the typed result into [DeleteState].
+     *
+     * NO LOCAL WIPE, deliberately: [AccountDeletion] leaves every local row
+     * alone, so a deleted account leaves the learner a guest on this device
+     * with their progress still here. Account deletion is not data erasure.
+     *
+     * Google-linked sessions only — [AccountDeletion.delete] refuses
+     * anything else with [AccountDeletionResult.NotGoogleLinked] rather
+     * than falling back to "wipe this device", which is what the old flow
+     * did to guests.
      *
      * Every branch is a value: the screen decides what to say, so a raw
      * Firebase message can never reach the user. On success this also drops
@@ -329,11 +458,14 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
                     authUser = null
                     backupState = BackupState.Idle
                     restorePreview = null
+                    restoreOffer = null
                     lastBackupAt = null
                     launchSetting { c.settings.setLastBackupAt(0L) }
                     Logger.i(TAG, "account deleted")
                     DeleteState.Success
                 }
+                is AccountDeletionResult.NotGoogleLinked ->
+                    DeleteState.Failed(DeleteState.Reason.NOT_LINKED)
                 is AccountDeletionResult.RequiresRecentLogin -> DeleteState.NeedsRecentLogin
                 is AccountDeletionResult.Failed -> DeleteState.Failed(reasonFor(r.error))
             }
@@ -478,6 +610,210 @@ class ProfileViewModel(private val c: AppContainer) : ViewModel() {
 
     fun clearBackupResult() {
         backupState = BackupState.Idle
+    }
+
+    // ── Delete my backup (the cloud copy, not the account) ───────
+
+    /**
+     * Remove the Firestore backup document and NOTHING ELSE (see
+     * [com.germanflow.app.data.cloud.ProgressSyncRepository.deleteBackup]): the Auth user, the Google
+     * link and every local row stay exactly as they are. "Delete my data
+     * from the cloud" and "delete my account" are different intentions,
+     * and a learner who only meant the first must not lose the second to
+     * get it.
+     *
+     * Google-linked sessions only. A guest has no backup and no uid to
+     * key one to, so the control is hidden from them and this guard is
+     * the backstop for a stale screen — refusing (as a typed [Failed])
+     * rather than pretending to succeed.
+     *
+     * The local "last backup" timestamp is deliberately NOT reset. It is
+     * [AutoBackup]'s due-clock: zeroing it would make the next app start
+     * re-upload at once, silently reversing the deletion the learner just
+     * confirmed — the exact "the button did nothing" impression the row's
+     * footer exists to prevent. The footer instead tells the truth of this
+     * build ("a new backup is made the next time you finish a lesson"),
+     * which is the `runAfterSection` trigger, and the timestamp on
+     * Profile remains a true statement about the last upload until then.
+     */
+    fun deleteBackup() {
+        if (deleteBackupState is DeleteBackupState.Working) return
+        if (authUser?.isGoogleLinked != true) {
+            Logger.w(TAG, "deleteBackup refused: no Google-linked session")
+            deleteBackupState = DeleteBackupState.Failed
+            return
+        }
+        deleteBackupState = DeleteBackupState.Working
+        viewModelScope.launch {
+            deleteBackupState = when (c.cloudSync.deleteBackup()) {
+                is AppResult.Success -> {
+                    Logger.i(TAG, "cloud backup deleted")
+                    DeleteBackupState.Done
+                }
+                is AppResult.Failure -> DeleteBackupState.Failed
+            }
+        }
+    }
+
+    /**
+     * Clear the auto-dismissing status beat. Refused mid-run: the screen
+     * shows "Deleting..." because the deletion is still happening, and
+     * clearing that would claim a settled state the run has not reached.
+     */
+    fun clearDeleteBackupResult() {
+        if (deleteBackupState is DeleteBackupState.Done ||
+            deleteBackupState is DeleteBackupState.Failed
+        ) {
+            deleteBackupState = DeleteBackupState.Idle
+        }
+    }
+
+    // ── Automatic restore offer ──────────────────────────────────
+
+    /**
+     * A Google link has landed (or was already there): check whether a
+     * backup exists for this uid, and if so decide between the two honest
+     * outcomes.
+     *
+     * THE DECISION TREE, in full:
+     *
+     *  • Not Google-linked, signed out, no uid, no Firebase, no network →
+     *    TOTAL NO-OP. Nothing is downloaded, nothing is written to
+     *    settings, nothing is thrown. Guest mode with no network must not
+     *    be able to feel this code.
+     *  • This uid already asked about ([AppSettings.restoreOfferedUid])
+     *    or already checked in this ViewModel → no-op. Asked at most ONCE
+     *    per uid, forever, so the learner is never nagged on every open.
+     *  • Download fails → no-op, and the uid is NOT latched: a phone that
+     *    happens to be offline at launch gets its offer next time.
+     *  • [com.germanflow.app.data.cloud.ProgressSyncRepository.download]
+     *    says `Success(null)` (never backed up) → no-op, NOT latched, for
+     *    the same reason: a backup
+     *    that shows up later from another device must still be offerable.
+     *  • Backup exists AND local progress is EMPTY → RESTORE AUTOMATICALLY.
+     *    There is nothing on this device to lose, so asking would be
+     *    theatre; the dialog that follows only reports "Restoring… →
+     *    Backup restored", it does not ask anything.
+     *  • Backup exists AND local progress is NON-EMPTY → ASK, with a real
+     *    choice: restoring replaces work the learner did here on purpose.
+     *
+     * In both the automatic and the asked cases the uid is latched the
+     * moment we ACT on the backup — before the dialog is even shown — so a
+     * learner who answers "keep what's on this device", or who simply
+     * signs out instead of choosing, is never asked again for that uid.
+     * Re-asking someone who already walked away is the failure mode this
+     * latch exists to prevent; the manual "Restore from cloud" row on
+     * Profile remains available whenever they change their mind.
+     */
+    private fun maybeOfferRestore() {
+        if (restoreCheckBusy) return
+        if (restoreOffer != null) return
+        // Read the session from auth itself, not from [authUser]: the link
+        // has usually just landed and the state flow may not have caught up.
+        val user = runCatching { c.auth.currentUser() }.getOrNull() ?: return
+        if (!user.isGoogleLinked || user.uid.isBlank()) return
+        val uid = user.uid
+        if (restoreCheckedUid == uid) return
+        restoreCheckedUid = uid
+        restoreCheckBusy = true
+        viewModelScope.launch {
+            try {
+                if (c.settings.settings.first().restoreOfferedUid == uid) return@launch
+                when (val r = c.cloudSync.download()) {
+                    is AppResult.Failure -> Unit
+                    is AppResult.Success -> {
+                        val snapshot = r.data ?: return@launch
+                        if (localProgressIsEmpty()) {
+                            markRestoreOffered(uid)
+                            restoreOffer = RestoreOffer(snapshot, RestoreOffer.Phase.WORKING)
+                            runRestoreOffer(snapshot)
+                        } else {
+                            markRestoreOffered(uid)
+                            restoreOffer = RestoreOffer(snapshot)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Exception) {
+                // The offer is an enhancement layered on top of the study
+                // loop: any surprise here is logged and swallowed, never
+                // surfaced and never fatal.
+                Logger.w(TAG, "restore offer check failed", t)
+            } finally {
+                restoreCheckBusy = false
+            }
+        }
+    }
+
+    /** The dialog's "Restore" (and "Try again") action. */
+    fun confirmRestoreOffer() {
+        val offer = restoreOffer ?: return
+        if (offer.phase == RestoreOffer.Phase.WORKING || offer.phase == RestoreOffer.Phase.DONE) return
+        restoreOffer = offer.copy(phase = RestoreOffer.Phase.WORKING)
+        viewModelScope.launch { runRestoreOffer(offer.snapshot) }
+    }
+
+    /**
+     * The dialog's "Keep what's on this device" action, and the path a
+     * sign-out takes. The uid was latched when the offer was made, so
+     * neither route can resurrect the prompt.
+     */
+    fun dismissRestoreOffer() {
+        restoreOffer = null
+    }
+
+    /** Replace local state with the offered snapshot; typed outcome only. */
+    private suspend fun runRestoreOffer(snapshot: ProgressSnapshot) {
+        restoreOffer = restoreOffer?.copy(
+            phase = when (c.cloudSync.restore(snapshot)) {
+                is AppResult.Success -> {
+                    Logger.i(TAG, "restore offer applied")
+                    RestoreOffer.Phase.DONE
+                }
+                is AppResult.Failure -> RestoreOffer.Phase.FAILED
+            }
+        )
+    }
+
+    /**
+     * Is there anything on this device a restore would DESTROY?
+     *
+     * Deliberately narrow: a completed section, a saved concept, an exam
+     * attempt — the three things a learner does on purpose. Rows seeded by
+     * merely opening a chapter are not work, so a device with nothing done
+     * on it still counts as empty and the backup is applied without being
+     * asked about (nothing to lose).
+     *
+     * A failure to read defaults to NON-empty: assuming there is work to
+     * protect can only cost the learner one dialog, while the opposite
+     * assumption can silently delete what they did.
+     */
+    private suspend fun localProgressIsEmpty(): Boolean = try {
+        val chapters = c.progress.observeChapters().first()
+        val anySectionDone = chapters.any { ch ->
+            c.progress.observeSections(ch.chapterId).first().any { it.status == "DONE" }
+        }
+        !anySectionDone &&
+            c.progress.observeConcepts().first().isEmpty() &&
+            c.progress.observeAllExamAttempts().first().isEmpty()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Exception) {
+        Logger.w(TAG, "local emptiness check failed — assuming progress exists", t)
+        false
+    }
+
+    /**
+     * Settle the once-per-uid latch. Written before the prompt appears, so
+     * every exit from the offer — restore, keep-local, sign-out, process
+     * death — counts as "already asked". A settings write that fails is
+     * logged and ignored: the worst case is being asked again later, which
+     * is strictly better than never being offered the backup at all.
+     */
+    private suspend fun markRestoreOffered(uid: String) {
+        runCatching { c.settings.setRestoreOfferedUid(uid) }
+            .onFailure { Logger.w(TAG, "restore latch write failed", it) }
     }
 
     // ── Data export (GDPR portability) ───────────────────────────
