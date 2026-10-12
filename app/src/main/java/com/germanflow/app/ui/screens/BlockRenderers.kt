@@ -44,9 +44,13 @@ import com.germanflow.app.data.content.models.UnknownBlock
 import com.germanflow.app.data.content.models.VocabBank
 import com.germanflow.app.data.content.models.VocabBlock
 import com.germanflow.app.data.content.models.WritingBlock
+import com.germanflow.app.data.content.models.proseOf
 import com.germanflow.app.data.progress.ExerciseAnswer
 import com.germanflow.app.data.progress.ExerciseGrader
+import com.germanflow.app.ui.components.EnglishCard
+import com.germanflow.app.ui.components.GermanCard
 import com.germanflow.app.ui.components.IOSCard
+import com.germanflow.app.ui.components.Prose
 import com.germanflow.app.ui.i18n.BlockStrings
 import com.germanflow.app.ui.i18n.LocalStrings
 import com.germanflow.app.ui.theme.IOS
@@ -144,9 +148,27 @@ private fun NoteContent(block: NoteBlock) {
             }
         }
 
+        // Tagged prose wins, and renders as *regions* rather than cards —
+        // NOTE is already one surface (header, body and examples share it
+        // by design), so elevating these would read as a card in a card.
+        // The language treatment is identical either way.
+        if (block.paragraphs.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.sm))
+            Prose(
+                paragraphs = block.paragraphs,
+                bulletStyle = true,
+                elevated = false
+            )
+        }
+
         // English body: one bullet per line — authors write short lines,
         // the card keeps them scannable instead of a wall of prose.
-        val lines = block.bodyEnglish.split("\n").filter { it.isNotBlank() }
+        // Suppressed when the tagged prose above took over (see proseOf).
+        val lines = if (block.paragraphs.isEmpty()) {
+            block.bodyEnglish.split("\n").filter { it.isNotBlank() }
+        } else {
+            emptyList()
+        }
         if (lines.isNotEmpty()) {
             Spacer(Modifier.height(spacing.sm))
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
@@ -175,11 +197,15 @@ private fun NoteContent(block: NoteBlock) {
 
         // German examples: one tinted chip per line ("·"-separated segments
         // split too), so the German side reads as examples, not prose.
-        val germanLines = block.bodyGerman
-            .split("\n")
-            .flatMap { it.split(" · ") }
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
+        val germanLines = if (block.paragraphs.isNotEmpty()) {
+            emptyList()
+        } else {
+            block.bodyGerman
+                .split("\n")
+                .flatMap { it.split(" · ") }
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+        }
         if (germanLines.isNotEmpty()) {
             Spacer(Modifier.height(spacing.sm))
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
@@ -320,18 +346,20 @@ private fun LessonPageContent(block: LessonPageBlock, vocab: VocabBank? = null) 
         }
     }
 
-    if (block.bodyEnglish.isNotBlank()) {
-        Text(text = block.bodyEnglish, style = IOS.typography.body, color = colors.textPrimary)
-    }
-    if (block.bodyGerman.isNotBlank()) {
-        IOSCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = block.bodyGerman,
-                style = IOS.typography.title,
-                color = colors.accentIndigo,
-                fontWeight = FontWeight.Medium
+    // The page's two languages are two surfaces, never one paragraph.
+    // Tagged prose wins outright; otherwise the legacy pair is tagged on
+    // the way in (see proseOf) so both routes land on the same cards.
+    if (block.paragraphs.isNotEmpty() ||
+        block.bodyEnglish.isNotBlank() ||
+        block.bodyGerman.isNotBlank()
+    ) {
+        Prose(
+            paragraphs = proseOf(
+                paragraphs = block.paragraphs,
+                english = block.bodyEnglish,
+                german = block.bodyGerman
             )
-        }
+        )
     }
 
     if (block.vocabHighlight.isNotEmpty()) {
@@ -462,16 +490,17 @@ private fun GrammarContent(block: GrammarBlock) {
         color = colors.textPrimary,
         fontWeight = FontWeight.Bold
     )
-    if (block.explanationEnglish.isNotBlank()) {
-        // One paragraph per line: grammar explanations are multi-paragraph
-        // teaching text (who/what/when + the rule + the trap), and a single
-        // unbroken Text reads as a wall.
-        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-            block.explanationEnglish.split("\n").filter { it.isNotBlank() }.forEach { para ->
-                Text(text = para, style = IOS.typography.body, color = colors.textPrimary)
-            }
-        }
-    }
+    // Teaching text, split by language. Grammar prose is where mixing was
+    // worst: a rule cannot be explained without quoting the German it
+    // explains, so `explanationEnglish` routinely held whole German
+    // sentences with nothing marking the switch. Tagged runs alternate
+    // cards; legacy lines keep one paragraph per line either way.
+    Prose(
+        paragraphs = proseOf(
+            paragraphs = block.paragraphs,
+            english = block.explanationEnglish
+        )
+    )
     if (block.englishBridge.isNotBlank()) {
         CalloutBox(
             text = block.englishBridge,
@@ -562,7 +591,15 @@ private fun PatternContent(block: PatternBlock) {
             color = colors.accentBlue,
             fontWeight = FontWeight.SemiBold
         )
-        if (block.explanationEnglish.isNotBlank()) {
+        // Tagged explanation splits by language as a region, not a card:
+        // this sits inside the formula box, which is already a surface.
+        if (block.paragraphs.isNotEmpty()) {
+            Prose(
+                paragraphs = block.paragraphs,
+                modifier = Modifier.padding(top = spacing.xs),
+                elevated = false
+            )
+        } else if (block.explanationEnglish.isNotBlank()) {
             Text(
                 text = block.explanationEnglish,
                 style = IOS.typography.footnote,
@@ -764,7 +801,9 @@ private fun MultipleChoiceContent(
             if (!revealed) onCommit(ExerciseAnswer.Choice(i))
         })
     }
-    if (revealed && block.explanationEnglish.isNotBlank()) {
+    if (revealed &&
+        (block.paragraphs.isNotEmpty() || block.explanationEnglish.isNotBlank())
+    ) {
         IOSCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = if (correct) s.block.correct else s.block.notQuite,
@@ -772,12 +811,21 @@ private fun MultipleChoiceContent(
                 color = if (correct) colors.accentPrimary else colors.accentDestructive,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(
-                text = block.explanationEnglish,
-                style = IOS.typography.body,
-                color = colors.textPrimary,
-                modifier = Modifier.padding(top = spacing.xxs)
-            )
+            if (block.paragraphs.isNotEmpty()) {
+                // Regions, not cards: this feedback box is already a surface.
+                Prose(
+                    paragraphs = block.paragraphs,
+                    modifier = Modifier.padding(top = spacing.xxs),
+                    elevated = false
+                )
+            } else {
+                Text(
+                    text = block.explanationEnglish,
+                    style = IOS.typography.body,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(top = spacing.xxs)
+                )
+            }
         }
     }
 }
@@ -1187,6 +1235,18 @@ private fun SummaryContent(block: SummaryBlock) {
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        // Tagged recap: German (or anything needing a language tag) sits
+        // below the numbered English lines, on its own surface. `bullets`
+        // stays the English-only numbered list — the two never overlap,
+        // because a bullet is one language by construction.
+        if (block.paragraphs.isNotEmpty()) {
+            Prose(
+                paragraphs = block.paragraphs,
+                modifier = Modifier.padding(top = spacing.sm),
+                elevated = false
+            )
         }
     }
 }

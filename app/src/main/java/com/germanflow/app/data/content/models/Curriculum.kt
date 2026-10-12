@@ -154,7 +154,12 @@ data class NoteBlock(
     override val variant: String = "TIP",
     val title: String = "",
     val bodyEnglish: String = "",
-    val bodyGerman: String = ""
+    val bodyGerman: String = "",
+    /**
+     * Language-tagged body. Preferred over [bodyEnglish]/[bodyGerman] when
+     * present; see [proseOf]. Empty on all pre-tag content.
+     */
+    val paragraphs: List<LangText> = emptyList()
 ) : Block {
     override val type: String = BlockType.NOTE
 }
@@ -174,7 +179,9 @@ data class LessonPageBlock(
     val bodyGerman: String = "",
     val bodyEnglish: String = "",
     val vocabHighlight: List<VocabPair> = emptyList(),
-    val turns: List<Turn> = emptyList()
+    val turns: List<Turn> = emptyList(),
+    /** Language-tagged body; preferred over [bodyGerman]/[bodyEnglish]. */
+    val paragraphs: List<LangText> = emptyList()
 ) : Block {
     override val type: String = BlockType.LESSON_PAGE
 }
@@ -208,6 +215,13 @@ data class GrammarBlock(
     val targetSentenceGerman: String = "",
     val targetSentenceEnglish: String = "",
     /**
+     * Language-tagged teaching text, preferred over [explanationEnglish].
+     * This is the field whose legacy form mixed languages most: a grammar
+     * explanation cannot be written without quoting the German it explains,
+     * so `explanationEnglish` routinely held whole German sentences.
+     */
+    val paragraphs: List<LangText> = emptyList(),
+    /**
      * Paradigm rows rendered as a two-column table (German | English):
      * conjugation charts ("ich bin" | "I am"), pronoun tables, article
      * grids. The teaching payload for a grammar page lives here — one
@@ -227,7 +241,9 @@ data class PatternBlock(
     val title: String = "",
     val formula: String = "",
     val explanationEnglish: String = "",
-    val examples: List<VocabPair> = emptyList()
+    val examples: List<VocabPair> = emptyList(),
+    /** Language-tagged explanation; preferred over [explanationEnglish]. */
+    val paragraphs: List<LangText> = emptyList()
 ) : Block {
     override val type: String = BlockType.PATTERN
 }
@@ -288,6 +304,13 @@ data class ExerciseBlock(
     val topic: String = "",
     val passage: String = "",
     val explanationEnglish: String = "",
+    /**
+     * Language-tagged question prose, preferred over [explanationEnglish].
+     * [passage] and [prompt] stay as they are — a stimulus and a question
+     * are single objects, not flowing prose, and each already has one
+     * obvious language that the renderer picks a card for.
+     */
+    val paragraphs: List<LangText> = emptyList(),
     val options: List<String> = emptyList(),
     val correctIndex: Int = -1,
     val items: List<FillItem> = emptyList(),
@@ -325,7 +348,16 @@ data class SummaryBlock(
     override val id: String = "",
     override val variant: String = "RECAP",
     val title: String = "Lesson summary",
-    val bullets: List<String> = emptyList()
+    val bullets: List<String> = emptyList(),
+    /**
+     * Language-tagged recap, preferred over [bullets] when present.
+     *
+     * A recap that quotes German phrases ("Ask: Wie geht's? — Answer:
+     * Danke, sehr gut") is the same mixing problem as everywhere else, so
+     * tagged content renders through `Prose` instead. [bullets] remains for
+     * pre-tag content and for a purely English recap, which needs no split.
+     */
+    val paragraphs: List<LangText> = emptyList()
 ) : Block {
     override val type: String = BlockType.SUMMARY
 }
@@ -389,6 +421,115 @@ data class VocabPair(
     val german: String,
     val english: String
 )
+
+/**
+ * ONE paragraph, tagged with the language it is written in.
+ *
+ * WHY A TAG ON A *PARAGRAPH* — a `String` has no language, so before this
+ * type existed the only way to write a German example inside an English
+ * explanation was to concatenate the two into one field. The renderer then
+ * had nothing to separate them with: an English card grew a German
+ * sentence halfway down, and there was no way for the UI to know.
+ *
+ * `lang` is `"en"` or `"de"`. Anything else is treated as `"en"`, because
+ * English is the app's chrome language and is the safe assumption for a
+ * tag this build does not recognise.
+ *
+ * The rule this type exists to enforce: **a paragraph is single-language.**
+ * German never shares a paragraph with English. Authors put them in
+ * consecutive entries and the renderer routes each run to its own card —
+ * see `Prose`/`EnglishCard`/`GermanCard`.
+ *
+ * Additive by design: blocks carry `paragraphs = emptyList()`, so content
+ * written before this field still parses, and the legacy `*English`/
+ * `*German` strings remain the fallback via [proseOf]. That is why no
+ * `schemaVersion` bump is needed — see the skip rule in [SUPPORTED_SCHEMA_VERSION].
+ */
+@Serializable
+data class LangText(
+    val lang: String = "en",
+    val text: String = ""
+) {
+    /** English unless the tag says otherwise in a way this build knows. */
+    val isGerman: Boolean get() = lang.equals("de", ignoreCase = true)
+}
+
+/**
+ * Resolve a block's prose, preferring tagged [paragraphs] and falling back
+ * to the pre-tag legacy fields.
+ *
+ * Two shapes, because blocks come in two shapes:
+ * - one field carries English and (optionally) a second carries German —
+ *   `bodyEnglish` + `bodyGerman`;
+ * - a single field that used to carry both languages at once —
+ *   `explanationEnglish`, `bullets`, `passage`.
+ *
+ * For the second shape the legacy string is emitted as ONE English
+ * paragraph. That is not a fix for old content — old content stays exactly
+ * as mixed as it was, byte for byte, so nothing regresses — it is a landing
+ * pad: old files render unchanged, new files supply `paragraphs` and never
+ * hit this branch.
+ *
+ * Blank legacy fields contribute nothing, so a block with neither source
+ * renders no prose at all rather than an empty card.
+ *
+ * Legacy strings are newline-delimited — that is how `bodyEnglish`,
+ * `bodyGerman` and `explanationEnglish` have always carried paragraphs —
+ * so each line becomes its own entry. That keeps the per-paragraph spacing
+ * the renderers used to produce with `split("\n")`, rather than collapsing
+ * a whole teaching passage into one Text.
+ */
+fun proseOf(
+    paragraphs: List<LangText>,
+    english: String = "",
+    german: String = ""
+): List<LangText> {
+    if (paragraphs.isNotEmpty()) return paragraphs
+
+    val out = ArrayList<LangText>(4)
+    english.linesTo("en", out)
+    german.linesTo("de", out)
+    return out
+}
+
+/** One [LangText] per non-blank line of a legacy field. */
+private fun String.linesTo(lang: String, out: MutableList<LangText>) {
+    if (isBlank()) return
+    split("\n")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .forEach { out += LangText(lang, it) }
+}
+
+/**
+ * Group a tagged run into maximal same-language stretches.
+ *
+ * `[en, de, en]` → `[[en], [de], [en]]`. Consecutive entries in one
+ * language collapse into one card, so an explanation that steps between
+ * languages reads as alternating cards rather than one striped paragraph.
+ *
+ * This is what makes ordering survive the split: the author writes the
+ * teaching line and its German example in the order they should be read,
+ * and the renderer keeps that order while still giving each language its
+ * own surface.
+ */
+fun List<LangText>.runsByLanguage(): List<List<LangText>> {
+    if (isEmpty()) return emptyList()
+    val runs = ArrayList<List<LangText>>(4)
+    var currentLang = ""
+    var current = ArrayList<LangText>()
+    forEach { p ->
+        val key = if (p.isGerman) "de" else "en"
+        if (key != currentLang && current.isNotEmpty()) {
+            runs += current
+            current = ArrayList()
+        }
+        currentLang = key
+        current += p
+    }
+    if (current.isNotEmpty()) runs += current
+    return runs
+}
 
 /** Word-order builder — shared by GRAMMAR and EXERCISE/REORDER. */
 @Serializable

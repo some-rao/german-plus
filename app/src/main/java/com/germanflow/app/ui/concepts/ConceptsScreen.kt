@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.germanflow.app.data.db.SavedConceptEntity
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
+import com.germanflow.app.ui.components.EnglishCard
+import com.germanflow.app.ui.components.GermanCard
 import com.germanflow.app.ui.components.IOSCard
 import com.germanflow.app.ui.components.IOSSearchBar
 import com.germanflow.app.ui.components.pearlAtmosphere
@@ -252,37 +254,28 @@ private fun ConceptCard(concept: SavedConceptEntity, onDelete: () -> Unit) {
             }
         }
 
-        Text(
-            text = concept.rule,
-            style = IOS.typography.body,
-            color = colors.textSecondary
+        // The rule is English and the example is German, so they get two
+        // surfaces. A translation sitting inside the German box is exactly
+        // the mid-block mixing the language split exists to remove.
+        EnglishCard(
+            paragraphs = listOf(concept.rule),
+            modifier = Modifier.padding(top = spacing.xs),
+            elevated = false
         )
 
         if (concept.exampleGerman.isNotBlank()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = spacing.xs)
-                    .clip(RoundedCornerShape(spacing.radiusSm))
-                    // fillMid, not fillTertiary.copy(alpha = …): copy()
-                    // REPLACES alpha (see the Color tokens' KDoc).
-                    .background(colors.fillMid, RoundedCornerShape(spacing.radiusSm))
-                    .padding(spacing.sm)
-            ) {
-                Text(
-                    text = concept.exampleGerman,
-                    style = IOS.typography.body,
-                    color = colors.accentIndigo,
-                    fontWeight = FontWeight.Medium
-                )
-                if (concept.exampleEnglish.isNotBlank()) {
-                    Text(
-                        text = concept.exampleEnglish,
-                        style = IOS.typography.footnote,
-                        color = colors.textSecondary
-                    )
-                }
-            }
+            GermanCard(
+                paragraphs = listOf(concept.exampleGerman),
+                modifier = Modifier.padding(top = spacing.xs),
+                elevated = false
+            )
+        }
+        if (concept.exampleEnglish.isNotBlank()) {
+            EnglishCard(
+                paragraphs = listOf(concept.exampleEnglish),
+                modifier = Modifier.padding(top = spacing.xs),
+                elevated = false
+            )
         }
 
         Text(

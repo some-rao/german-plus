@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.germanflow.app.di.LocalAppContainer
 import com.germanflow.app.di.rememberVM
+import com.germanflow.app.ui.components.GermanCard
 import com.germanflow.app.ui.components.IOSButton
 import com.germanflow.app.ui.components.IOSButtonVariant
 import com.germanflow.app.ui.components.IOSCard
@@ -305,30 +306,38 @@ private fun ExamSessionContent(
                 }
 
                 exercise?.concept?.let { concept ->
+                    // Two surfaces, one language each: title + rule are
+                    // English, the example is German. They used to share one
+                    // indigo box, which put a German sentence in the middle of
+                    // an English explanation with nothing marking the switch.
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(spacing.radiusSm))
-                            .background(colors.accentIndigo.copy(alpha = 0.08f), RoundedCornerShape(spacing.radiusSm))
-                            .padding(spacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing.xxs)
                     ) {
-                        Text(
-                            text = concept.title,
-                            style = IOS.typography.footnote,
-                            color = colors.accentIndigo,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = concept.rule,
-                            style = IOS.typography.footnote,
-                            color = colors.textPrimary
-                        )
-                        if (concept.exampleGerman.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(spacing.radiusSm))
+                                .background(colors.fillTertiary, RoundedCornerShape(spacing.radiusSm))
+                                .padding(spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xxs)
+                        ) {
                             Text(
-                                text = concept.exampleGerman,
-                                style = IOS.typography.caption,
-                                color = colors.textSecondary
+                                text = concept.title,
+                                style = IOS.typography.footnote,
+                                color = colors.accentIndigo,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = concept.rule,
+                                style = IOS.typography.footnote,
+                                color = colors.textPrimary
+                            )
+                        }
+                        if (concept.exampleGerman.isNotBlank()) {
+                            GermanCard(
+                                paragraphs = listOf(concept.exampleGerman),
+                                elevated = false
                             )
                         }
                     }
