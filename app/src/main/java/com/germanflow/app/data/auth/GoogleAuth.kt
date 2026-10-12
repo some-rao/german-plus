@@ -13,6 +13,7 @@ import com.germanflow.app.core.Logger
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Outcome of talking to Google.
@@ -53,6 +54,15 @@ object GoogleAuth {
 
     /** Name the google-services plugin GENERATES; see [webClientId]. */
     private const val WEB_CLIENT_ID_NAME = "default_web_client_id"
+
+    /**
+     * How long to wait before the single credential retry.
+     *
+     * Short on purpose: long enough for the provider call that just missed
+     * to have settled, short enough that the learner does not experience
+     * the retry as a hang. See [requestGoogleIdToken].
+     */
+    private const val CREDENTIAL_RETRY_DELAY_MS = 750L
 
     /**
      * Whether sign-in can work on THIS build at all.
@@ -112,9 +122,30 @@ object GoogleAuth {
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(option)
                 .build()
-            val credential = CredentialManager.create(context)
-                .getCredential(context, request)
-                .credential
+
+            // ONE retry, and only for the "nothing offered" case.
+            //
+            // Play Services intermittently answers TYPE_NO_CREDENTIAL even
+            // with four Google accounts on the device and a healthy network
+            // — observed twice on a physical device ~10 minutes apart, with
+            // successful calls in between. It is a transient miss on the
+            // provider side and nothing in this process can prevent it, so
+            // the cheapest correct response is to ask once more rather than
+            // surface "Couldn't sign in" for a tap that was valid.
+            //
+            // Cancellation is rethrown rather than retried: it is the
+            // learner closing the sheet, and asking again would open a
+            // second sheet they did not ask for. Anything else is a real
+            // configuration problem that a second attempt cannot fix.
+            val credential = try {
+                CredentialManager.create(context).getCredential(context, request).credential
+            } catch (e: GetCredentialCancellationException) {
+                throw e
+            } catch (e: GetCredentialException) {
+                Logger.w(TAG, "no credential on first try (${e.message}) — retrying once")
+                delay(CREDENTIAL_RETRY_DELAY_MS)
+                CredentialManager.create(context).getCredential(context, request).credential
+            }
 
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
