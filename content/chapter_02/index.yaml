@@ -51,7 +51,7 @@ sections:
     version: 1
     estimatedMin: 8
   - id: p09
-    title: Die Netzwerk-WG
+    title: Die WG
     file: p09.json
     version: 1
     estimatedMin: 8

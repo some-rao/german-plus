@@ -42,7 +42,7 @@ came from outside the store.
 
 ## What's inside
 
-The current release ships the first five chapters of an A1 course — **50 sections and 255
+The current release ships the complete A1 course — **12 chapters, 120 sections and 664
 vocabulary entries** — plus a Goethe-style exam after every chapter.
 
 | Chapter | Title | Level |
@@ -52,6 +52,13 @@ vocabulary entries** — plus a Goethe-style exam after every chapter.
 | 3 | In Hamburg | A1 |
 | 4 | Guten Appetit! | A1 |
 | 5 | Alltag und Familie | A1 |
+| 6 | Zeit mit Freunden | A1 |
+| 7 | Arbeitsalltag | A1 |
+| 8 | Fit und gesund | A1 |
+| 9 | Meine Wohnung | A1 |
+| 10 | Studium und Beruf | A1 |
+| 11 | Die Jacke gefällt mir! | A1 |
+| 12 | Ab in den Urlaub! | A1 |
 
 Each section mixes **core reading pages, grammar, vocabulary, sentence patterns, writing
 practice and comprehension questions**, so a chapter feels like a unit of a course rather than
@@ -83,10 +90,10 @@ a list of words.
 
 ## Roadmap
 
-- [x] Five-chapter A1 course with exams and SRS
+- [x] The complete A1 course — 12 chapters with exams and SRS
 - [x] Offline content pipeline with over-the-air updates
 - [x] Optional cloud backup and restore
-- [ ] The rest of A1, then B1/B2
+- [ ] B1/B2 levels
 - [ ] Speaking Lab and an AI conversation tutor
 - [ ] Google Play release
 
