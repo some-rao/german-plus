@@ -1,140 +1,120 @@
 # German+
 
-> Native Android app that teaches German (A1 → A2, B1/B2 later) to self-learners.
-> Everything is explained in English, structured like the textbook, delivered with an
-> Apple-HIG × liquid-glass design language.
+**Learn German the way a textbook teaches it — but on your phone, a few pages at a time.**
 
-**Display label:** German+ · **Package:** `com.germanflow.app` (kept deliberately — renaming a
-package touches every import for no runtime benefit)
+German+ is a native Android app for self-learners starting from zero. Each chapter walks you
+through short, paged lessons with the German front and centre and plain-English explanations
+right beside it, so you can make progress without translating every sentence in your head or
+paying for a tutor to hold your hand.
 
-**Stack:** Kotlin · Jetpack Compose · minSdk 26 · Room · DataStore · kotlinx-serialization ·
-Firebase (Auth/Firestore/Crashlytics — *all optional*) · manual DI (no Hilt)
+No account required. No ads. Works on the train with no signal.
 
----
-
-## Documentation
-
-> **Full docs live in [`docs/`](docs/README.md)** — architecture, UML diagrams, per-phase
-> history, and complete API reference for all 97 source files.
-
-| I want… | Go to |
-|---|---|
-| Orientation / architecture | [`docs/architecture/00-overview.md`](docs/architecture/00-overview.md) |
-| What was built, phase by phase | [`docs/phases/README.md`](docs/phases/README.md) |
-| Function signatures | [`docs/api/`](docs/api/) |
-| Data flow, sequences, state machines | [`docs/architecture/02-dataflow.md`](docs/architecture/02-dataflow.md), [`docs/behavior/`](docs/behavior/) |
+[![Download the APK](https://img.shields.io/badge/Download-APK-2f6f4e?style=for-the-badge&logo=android&logoColor=white)](../../releases/latest)
 
 ---
 
-## App map (v1)
+## Why another language app?
 
-| Tab | Contents |
+Most apps put you in front of a flashcard and call it learning. German+ keeps the structure of
+a real A1 course:
+
+- **Lessons before drills.** You read a page, you understand it, then the exercises test it.
+- **Nothing is left unexplained.** Grammar notes and English meanings are part of the lesson,
+  not a dictionary you have to leave the app for.
+- **Words come back on schedule.** Everything you learn lands in a spaced-repetition deck that
+  decides what is due today, so review is a two-minute habit instead of a weekend chore.
+- **You can see where you are.** A chapter roadmap, daily goal ring, streak and badges make
+  progress visible without turning studying into a slot machine.
+
+---
+
+## Install
+
+1. Grab the latest `GermanPlus-<version>.apk` from **[Releases](../../releases/latest)**.
+2. On your phone, open the file and allow installs from your browser when prompted.
+3. Open **German+** and start with *Guten Tag!*.
+
+Works on **Android 8.0 (API 26) and newer**. The build in Releases is a sideloaded preview
+build — Play Store distribution is still on the roadmap, so your phone will warn you that it
+came from outside the store.
+
+---
+
+## What's inside
+
+The current release ships the first five chapters of an A1 course — **50 sections and 255
+vocabulary entries** — plus a Goethe-style exam after every chapter.
+
+| Chapter | Title | Level |
+| --- | --- | --- |
+| 1 | Guten Tag! | A1 |
+| 2 | Freunde, Kollegen und ich | A1 |
+| 3 | In Hamburg | A1 |
+| 4 | Guten Appetit! | A1 |
+| 5 | Alltag und Familie | A1 |
+
+Each section mixes **core reading pages, grammar, vocabulary, sentence patterns, writing
+practice and comprehension questions**, so a chapter feels like a unit of a course rather than
+a list of words.
+
+### Five tabs, one loop
+
+| Tab | What you do there |
 | --- | --- |
-| 🏠 Home | Streak · daily goal ring · current lesson hero card · due reviews · achievement showcase |
-| 📖 Learn | Chapter roadmap → sections with modules: Core Learning (paged, light, English-bridged) · Grammar · Vocab · Pattern · Writing (word-pool builder) · Practice questions |
-| 🎴 Vocab | Daily SRS deck · chapter-wise decks · search · rich word cards (level, gender, IPA, plural, English meanings, examples) |
-| 📝 Exam | Goethe A2 simulation per chapter · "Save concept" from any question |
-| 👤 Profile | Stats · exams passed · badges · settings · reminders · theme · backup/restore |
+| 🏠 **Home** | See your streak, the day's goal ring, the next lesson, and the reviews waiting for you. |
+| 📖 **Learn** | Follow the chapter roadmap and work through sections page by page. |
+| 🎴 **Vocab** | Study today's SRS deck, browse chapter decks, or search a word — every card carries gender, plural, IPA, meanings and examples. |
+| 📝 **Exam** | Take a chapter's Goethe-style simulation — grammar, vocabulary and reading questions under a time limit — and save anything you got wrong as a concept to revisit. |
+| 👤 **Profile** | Track stats and badges, set reminders and theme, back up or restore your progress. |
 
-**Not in v1 (future):** Speaking Lab, AI tutor, B1/B2 levels.
+### Details that matter
 
----
-
-## Architecture
-
-```
-app/src/main/java/com/germanflow/app/
-├── GermanFlowApplication.kt, MainActivity.kt
-├── core/          AppResult · Logger · Analytics · Crash · FirebaseGate · ReminderScheduler
-├── di/            AppContainer · LocalAppContainer          # manual DI, no framework magic
-├── data/
-│   ├── auth/      AuthRepository                            # anonymous-first
-│   ├── cloud/     ProgressSnapshot · ProgressSyncRepository # explicit-direction backup
-│   ├── content/   ContentRepository · models/Curriculum     # tiered cache ⇐ asset
-│   ├── db/        AppDatabase · Daos · Entities             # Room, 8 entities
-│   ├── progress/  ProgressRepository · StreakLogic · Badges
-│   ├── settings/  SettingsRepository                        # DataStore
-│   ├── srs/       Sm2 · SrsRepository                       # SM-2 spaced repetition
-│   └── sync/      ContentSyncManager                        # OTA: changed files only
-└── ui/
-    ├── components/  IOS* kit · Atmosphere · Motion
-    ├── glass/       liquid-glass render engine (35 files)
-    ├── navigation/  GermanFlowApp · GlassTabBar · Routes
-    ├── screens/     6 screens · 6 ViewModels · Widgets
-    ├── theme/       GermanFlowTheme
-    └── tokens/      Color · Spacing · Typography             # DESIGN.md as code
-```
-
-### The four invariants
-
-1. **Errors are values, not exceptions** — every fallible call returns `AppResult<T>`
-   with a typed `AppError`. No silent catch, no surprise crash.
-2. **Curriculum is never in Firebase** — content is a public GitHub repo; PR → CI validator
-   → review → merge = live. Bundled fallback keeps the app 100% offline-capable.
-3. **Firebase is optional** — anonymous-first auth, Google upgrade optional; the app runs
-   fully as guest with Firebase absent.
-4. **Backup never auto-overwrites** — backup and restore are explicit user directions;
-   restore always previews the snapshot first.
-
-Plus **I5:** no hardcoded content in screens — screens render whatever the manifest declares.
-
-### Storage
-
-| Store | What |
-|---|---|
-| APK assets | curriculum, read-only, ships with the app |
-| `filesDir/curriculum/` | OTA cache — **wins over assets**, plus sync bookkeeping |
-| Room | progress, SRS deck, review log, concepts, exam attempts, streaks |
-| DataStore | `AppSettings` (theme, reminder, blur, prefs) |
-| Firestore | progress snapshots **only** — never curriculum |
-
-**API ladder:** phones below API 31 get solid surfaces, API 31+ real glass blur, API 33+ full
-refraction.
+- **Light and dark**, including a true-black OLED theme.
+- **Offline first** — the whole course is bundled in the app. Content updates arrive over the
+  air in small diffs and never block you from studying.
+- **Glass UI** — a hand-built liquid-glass render engine that degrades gracefully: real blur on
+  modern Android, solid calm surfaces on older devices.
+- **Reminders** you actually control, and a backup you trigger yourself. Restoring always shows
+  you the snapshot before it touches anything.
+- **Guest by default.** Firebase is optional and off unless configured; the app never needs an
+  account to work.
 
 ---
 
-## Build & test
+## Roadmap
+
+- [x] Five-chapter A1 course with exams and SRS
+- [x] Offline content pipeline with over-the-air updates
+- [x] Optional cloud backup and restore
+- [ ] The rest of A1, then B1/B2
+- [ ] Speaking Lab and an AI conversation tutor
+- [ ] Google Play release
+
+---
+
+## Under the hood
+
+For anyone who wants to read or build the code: German+ is Kotlin and Jetpack Compose, with a
+manual dependency container, Room for progress and SRS state, DataStore for settings, and
+kotlinx-serialization for the curriculum.
 
 ```bash
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --console=plain
-# → 31/31 unit tests passing
+# Requires JDK 17 and the Android SDK
+.\gradlew.bat :app:assembleDebug          # build
+.\gradlew.bat :app:testDebugUnitTest      # 31 unit tests
+python3 tools/curriculum/validate.py --root .   # validate course content
 ```
 
-Content validation (runs in CI on every PR):
-
-```bash
-python3 tools/curriculum/validate.py --root .
-```
+The full documentation — architecture, UML, data flow, and an API reference for every source
+file — lives in [`docs/`](docs/README.md). The design system is specified in
+[`DESIGN.md`](DESIGN.md), and the course content lives in the public
+[`curriculum-data`](https://github.com/some-rao/curriculum-data) repository, where a pull
+request that passes validation goes live on devices.
 
 ---
 
-## Phase status
+## Credits
 
-- [x] P0 — Reset: fresh project, git, deps
-- [x] P1 — Design system (tokens + components)
-- [x] P2 — Glass shell (render engine + 5-tab nav)
-- [x] P3 — Content pipeline (split schema + sync v2 + validator)
-- [x] P4 — Data layer (Room + SM-2 + DataStore + manual DI)
-- [x] P5 — Firebase (auth + backup + telemetry + graceful degradation)
-- [x] P6 — Screens (Home · Learn · Vocab · Exam · Profile)
-- [ ] P7 — Ship · **P7a ✅** identity, backup fix ✅, content repo ✅, docs 🔄 · P7b/P7c pending
-
-Details per phase → [`docs/phases/`](docs/phases/README.md)
-
----
-
-## Repos
-
-| Repo | Purpose |
-|---|---|
-| `some-rao/german-plus` | this app (source) |
-| `some-rao/curriculum-data` | public curriculum content — PR → CI → merge = live on devices |
-
-## References
-
-- `DESIGN.md` — the design system spec (Apple HIG for Compose)
-- `docs/P7_SHIP_PLAN.md` — the active ship plan
-- `docs/FIREBASE_SETUP.md` — Firebase console setup
-- `tools/curriculum/README.md` — content authoring guide
-- `bitchord_reference/` — UI components from [BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0) used as reference/donors; see `bitchord_reference/REUSE_GUIDE.md`
-- `_legacy_deutschflow/` — archived pre-rebuild code (gitignored, not compiled)
+The glass components began as a port of UI work from
+[BitChord](https://github.com/kushagrasinghx/BitChord) (GPL-3.0); see
+[`bitchord_reference/REUSE_GUIDE.md`](bitchord_reference/REUSE_GUIDE.md).
